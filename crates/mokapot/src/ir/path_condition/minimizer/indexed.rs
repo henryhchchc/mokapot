@@ -186,7 +186,7 @@ impl IndexedCube {
 pub(super) fn absorb_indexed(cubes: Vec<IndexedCube>) -> Vec<IndexedCube> {
     let mut reduced = Vec::new();
 
-    'candidate: for cube in cubes {
+    for cube in cubes {
         if reduced
             .iter()
             .any(|existing: &IndexedCube| existing.subsumes(&cube))
@@ -195,16 +195,10 @@ pub(super) fn absorb_indexed(cubes: Vec<IndexedCube>) -> Vec<IndexedCube> {
         }
 
         reduced.retain(|existing| !cube.subsumes(existing));
-        for existing in &reduced {
-            if existing == &cube {
-                continue 'candidate;
-            }
-        }
         reduced.push(cube);
     }
 
     reduced.sort_by(|lhs, rhs| lhs.sort_key().cmp(&rhs.sort_key()));
-    reduced.dedup();
     reduced
 }
 
