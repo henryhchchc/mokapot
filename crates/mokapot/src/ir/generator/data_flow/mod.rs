@@ -8,25 +8,16 @@ mod values;
 
 #[cfg(test)]
 mod tests;
-use std::collections::HashMap;
 
-use super::error::Error;
-use crate::ir::{BasicBlock, BlockId, MethodEntry, SourceMap, ValueId};
+use super::{control_flow::Cfg, error::Error};
+use crate::ir::MokaIRMethod;
 pub(super) use frame::FrameError;
 use frame::{Frame, Position, StackOperation};
 
-pub(super) fn analyze<'class>(
-    cfg: &super::control_flow::Cfg<'class>,
-) -> Result<IrParts<'class>, Error> {
-    analysis::DataflowSolver::new(cfg)?
-        .solve()
-        .map(resolve::resolve)
-}
-
-pub(super) struct IrParts<'class> {
-    pub entry: MethodEntry,
-    pub blocks: HashMap<BlockId, BasicBlock<'class>>,
-    pub this: Option<ValueId>,
-    pub parameters: Vec<ValueId>,
-    pub source_map: SourceMap,
+/// Lifts reachable blocks into provisional SSA.
+pub(super) fn lift(cfg: Cfg<'_>) -> Result<MokaIRMethod<'_>, Error> {
+    let method = cfg.method();
+    let solution = analysis::DataflowSolver::new(&cfg)?.solve()?;
+    drop(cfg);
+    Ok(resolve::resolve(method, solution))
 }

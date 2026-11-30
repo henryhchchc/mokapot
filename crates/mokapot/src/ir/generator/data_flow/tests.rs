@@ -1,10 +1,15 @@
 //! Test-only oracle for the dataflow frame bookkeeping.
 
+use std::collections::HashMap;
+
 use super::{
+    Frame,
     analysis::{BlockSolution, DataflowSolver, FrameSource},
-    *,
 };
-use crate::{ir::generator::control_flow, tests::TestMethod};
+use crate::{
+    ir::{BlockId, generator::control_flow},
+    tests::TestMethod,
+};
 
 /// Asserts the frame-flow invariant of `method`'s solutions.
 fn verify_method(method: &TestMethod) {
@@ -17,7 +22,7 @@ fn verify_method(method: &TestMethod) {
 mod cases {
     use super::*;
     use crate::{
-        ir::{generator::data_flow::analyze, test::prelude::*},
+        ir::{generator::data_flow::lift, test::prelude::*},
         jvm::code::InstructionData,
     };
 
@@ -40,17 +45,15 @@ mod cases {
         ];
         let method = method(body, "(I)I", vec![]);
         let cfg = control_flow::analyze(method.as_method()).unwrap();
-        let parts = analyze(&cfg).unwrap();
-        let (&target, block) = parts
-            .blocks
-            .iter()
+        let ir = lift(cfg).unwrap();
+        let (target, block) = ir
+            .blocks()
             .find(|(_, block)| !block.parameters.is_empty())
             .expect("the local join has a block parameter");
         assert_eq!(block.parameters.len(), 1);
-        let incoming = parts
-            .blocks
-            .values()
-            .flat_map(|block| block.terminator.arms())
+        let incoming = ir
+            .blocks()
+            .flat_map(|(_, block)| block.terminator.arms())
             .filter(|arm| arm.block_target() == Some(target))
             .collect::<Vec<_>>();
         assert_eq!(incoming.len(), 3);

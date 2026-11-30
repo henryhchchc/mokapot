@@ -3,10 +3,16 @@
 use std::collections::HashMap;
 
 use super::{
-    Frame, IrParts, Position,
+    Frame, Position,
     analysis::{BlockSolution, DataflowParts, FrameArm, FrameBlock, FrameSource},
 };
-use crate::ir::{BasicBlock, BlockId, BlockParameter, MethodEntry, SourceMap, Successor, ValueId};
+use crate::{
+    ir::{
+        BasicBlock, BlockId, BlockParameter, MethodEntry, MokaIRMethod, SourceMap, Successor,
+        ValueId,
+    },
+    jvm::Method,
+};
 
 impl<'class> BlockSolution<'class> {
     fn entry_arguments(&self) -> Vec<ValueId> {
@@ -84,7 +90,10 @@ fn arguments_for(frame: &Frame, positions: impl Iterator<Item = Position>) -> Ve
 }
 
 /// Resolves block parameters and successor arguments after fixed-point analysis.
-pub(super) fn resolve(parts: DataflowParts<'_>) -> IrParts<'_> {
+pub(super) fn resolve<'class>(
+    method: Method<'class>,
+    parts: DataflowParts<'class>,
+) -> MokaIRMethod<'class> {
     let DataflowParts {
         entry,
         blocks,
@@ -104,7 +113,11 @@ pub(super) fn resolve(parts: DataflowParts<'_>) -> IrParts<'_> {
         .into_iter()
         .map(|(id, block)| (id, block.resolve(id, &target_parameters, &mut source_map)))
         .collect();
-    IrParts {
+    MokaIRMethod {
+        access_flags: method.access_flags(),
+        name: method.name(),
+        descriptor: method.descriptor(),
+        owner: method.owner().name(),
         entry: MethodEntry {
             block: entry,
             arguments: entry_arguments,
