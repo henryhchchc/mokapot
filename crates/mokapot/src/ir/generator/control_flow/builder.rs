@@ -1,45 +1,50 @@
 use std::collections::{HashMap, VecDeque};
 
 use super::{
-    BlockExit, Cfg, CfgNode, Error, ExceptionArm, ExceptionTarget,
+    BlockExit, Cfg, CfgNode, ExceptionArm, ExceptionTarget,
     block_exit::ExceptionArms,
     layout::{BlockLayout, BlockShape},
 };
 use crate::{
-    ir::{BlockId, IdAllocator, generator::error::ErrorKind},
+    ir::{
+        BlockId, IdAllocator,
+        generator::error::{Error, ErrorKind},
+    },
     jvm::{Method, code::ProgramCounter},
 };
 
-/// Builds the reachable control-flow graph of one method.
-pub(super) fn build(method: Method<'_>) -> Result<Cfg<'_>, Error> {
-    let body = method.body().ok_or(ErrorKind::MissingOrEmptyBody)?;
-    let mut layout = BlockLayout::of(body)?;
-    let mut discovery = Discovery::default();
-    let entry = discovery.id_for(NodeKey::Code(layout.entry()));
-    let mut blocks = HashMap::new();
-    while let Some((node, id)) = discovery.pending.pop_front() {
-        let block = match node {
-            NodeKey::Code(pc) => {
-                let BlockShape { end_pc, exit } = layout.take(pc);
-                CfgNode::Code {
-                    start_pc: pc,
-                    end_pc,
-                    exit: link_exit(exit, &mut discovery),
+impl<'class> Cfg<'class> {
+    /// Builds the reachable control-flow graph of one method.
+    pub(crate) fn build(method: Method<'class>) -> Result<Self, Error> {
+        let body = method.body().ok_or(ErrorKind::MissingOrEmptyBody)?;
+        let mut layout = BlockLayout::of(body)?;
+        let mut discovery = Discovery::default();
+        let entry = discovery.id_for(NodeKey::Code(layout.entry()));
+        let mut blocks = HashMap::new();
+        while let Some((node, id)) = discovery.pending.pop_front() {
+            let block = match node {
+                NodeKey::Code(pc) => {
+                    let BlockShape { end_pc, exit } = layout.take(pc);
+                    CfgNode::Code {
+                        start_pc: pc,
+                        end_pc,
+                        exit: discovery.link_exit(exit),
+                    }
                 }
-            }
-            NodeKey::LandingPad(pc) => CfgNode::LandingPad {
-                successor: discovery.id_for(NodeKey::Code(pc)),
-            },
-        };
-        blocks.insert(id, block);
-    }
+                NodeKey::LandingPad(pc) => CfgNode::LandingPad {
+                    successor: discovery.id_for(NodeKey::Code(pc)),
+                },
+            };
+            blocks.insert(id, block);
+        }
 
-    Ok(Cfg {
-        method,
-        body,
-        entry,
-        blocks,
-    })
+        Ok(Self {
+            method,
+            body,
+            entry,
+            blocks,
+        })
+    }
 }
 
 #[derive(Default)]
@@ -58,61 +63,61 @@ impl Discovery {
             id
         })
     }
-}
 
-/// Links a block exit, discovering new targets in arm order.
-fn link_exit<'class>(
-    exit: BlockExit<'class, ProgramCounter>,
-    discovery: &mut Discovery,
-) -> BlockExit<'class, BlockId> {
-    use BlockExit::{Branch, Continue, Goto, Return, Switch, Throw};
-    match exit {
-        Continue {
-            next,
-            exception_arms,
-        } => Continue {
-            next: discovery.id_for(NodeKey::Code(next)),
-            exception_arms: link_exception_arms(exception_arms, discovery),
-        },
-        Goto { target } => Goto {
-            target: discovery.id_for(NodeKey::Code(target)),
-        },
-        Branch { taken, otherwise } => Branch {
-            taken: discovery.id_for(NodeKey::Code(taken)),
-            otherwise: discovery.id_for(NodeKey::Code(otherwise)),
-        },
-        Switch { cases, default } => Switch {
-            cases: cases
-                .into_iter()
-                .map(|(value, target)| (value, discovery.id_for(NodeKey::Code(target))))
-                .collect(),
-            default: discovery.id_for(NodeKey::Code(default)),
-        },
-        Return { exception_arms } => Return {
-            exception_arms: link_exception_arms(exception_arms, discovery),
-        },
-        Throw { exception_arms } => Throw {
-            exception_arms: link_exception_arms(exception_arms, discovery),
-        },
-    }
-}
-
-fn link_exception_arms<'class>(
-    exception_arms: ExceptionArms<'class, ProgramCounter>,
-    discovery: &mut Discovery,
-) -> ExceptionArms<'class, BlockId> {
-    exception_arms
-        .into_iter()
-        .map(|arm| ExceptionArm {
-            target: match arm.target {
-                ExceptionTarget::Handler(pc) => {
-                    ExceptionTarget::Handler(discovery.id_for(NodeKey::LandingPad(pc)))
-                }
-                ExceptionTarget::Unwind => ExceptionTarget::Unwind,
+    /// Links a block exit, discovering new targets in arm order.
+    fn link_exit<'class>(
+        &mut self,
+        exit: BlockExit<'class, ProgramCounter>,
+    ) -> BlockExit<'class, BlockId> {
+        use BlockExit::{Branch, Continue, Goto, Return, Switch, Throw};
+        match exit {
+            Continue {
+                next,
+                exception_arms,
+            } => Continue {
+                next: self.id_for(NodeKey::Code(next)),
+                exception_arms: self.link_exception_arms(exception_arms),
             },
-            catch_type: arm.catch_type,
-        })
-        .collect()
+            Goto { target } => Goto {
+                target: self.id_for(NodeKey::Code(target)),
+            },
+            Branch { taken, otherwise } => Branch {
+                taken: self.id_for(NodeKey::Code(taken)),
+                otherwise: self.id_for(NodeKey::Code(otherwise)),
+            },
+            Switch { cases, default } => Switch {
+                cases: cases
+                    .into_iter()
+                    .map(|(value, target)| (value, self.id_for(NodeKey::Code(target))))
+                    .collect(),
+                default: self.id_for(NodeKey::Code(default)),
+            },
+            Return { exception_arms } => Return {
+                exception_arms: self.link_exception_arms(exception_arms),
+            },
+            Throw { exception_arms } => Throw {
+                exception_arms: self.link_exception_arms(exception_arms),
+            },
+        }
+    }
+
+    fn link_exception_arms<'class>(
+        &mut self,
+        exception_arms: ExceptionArms<'class, ProgramCounter>,
+    ) -> ExceptionArms<'class, BlockId> {
+        exception_arms
+            .into_iter()
+            .map(|arm| ExceptionArm {
+                target: match arm.target {
+                    ExceptionTarget::Handler(pc) => {
+                        ExceptionTarget::Handler(self.id_for(NodeKey::LandingPad(pc)))
+                    }
+                    ExceptionTarget::Unwind => ExceptionTarget::Unwind,
+                },
+                catch_type: arm.catch_type,
+            })
+            .collect()
+    }
 }
 
 /// A topology node identified by its kind and bytecode location.
@@ -133,7 +138,7 @@ mod tests {
     fn rejects_methods_without_bodies() {
         let mut method = method([(0, InstructionData::Return)], "()V", vec![]);
         method.data_mut().body = None;
-        let error = build(method.as_method()).err().unwrap();
+        let error = Cfg::build(method.as_method()).err().unwrap();
         assert_eq!(error.kind, ErrorKind::MissingOrEmptyBody);
     }
 
@@ -147,7 +152,7 @@ mod tests {
             (20, InstructionData::Return),
         ];
         let method = method(instructions, "()V", vec![]);
-        let cfg = build(method.as_method()).unwrap();
+        let cfg = Cfg::build(method.as_method()).unwrap();
         let mut allocator = IdAllocator::default();
         let [entry, taken, otherwise, next] = std::array::from_fn(|_| allocator.new_id());
 

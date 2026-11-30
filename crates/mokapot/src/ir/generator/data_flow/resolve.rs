@@ -20,7 +20,7 @@ impl<'class> BlockSolution<'class> {
             .incoming_frames
             .get(&FrameSource::Entry)
             .expect("the entry block is seeded with its entry frame");
-        arguments_for(frame, self.parameters.keys().copied())
+        frame.arguments_for(self.parameters.keys().copied())
     }
 
     fn resolve(
@@ -49,7 +49,7 @@ impl<'class> BlockSolution<'class> {
                     .expect("every arm target is a solved block");
                 Successor::Block {
                     target,
-                    arguments: arguments_for(&frame, positions.iter().copied()),
+                    arguments: frame.arguments_for(positions.iter().copied()),
                     transfer,
                 }
             }
@@ -79,59 +79,60 @@ impl<'class> BlockSolution<'class> {
     }
 }
 
-fn arguments_for(frame: &Frame, positions: impl Iterator<Item = Position>) -> Vec<ValueId> {
-    positions
-        .map(|position| {
-            *frame
-                .value_at(position)
-                .expect("every incoming frame holds each declared parameter")
-        })
-        .collect()
+impl Frame {
+    fn arguments_for(&self, positions: impl Iterator<Item = Position>) -> Vec<ValueId> {
+        positions
+            .map(|position| {
+                *self
+                    .value_at(position)
+                    .expect("every incoming frame holds each declared parameter")
+            })
+            .collect()
+    }
 }
 
-/// Resolves block parameters and successor arguments after fixed-point analysis.
-pub(super) fn resolve<'class>(
-    method: Method<'class>,
-    parts: DataflowParts<'class>,
-) -> MokaIRMethod<'class> {
-    let DataflowParts {
-        entry,
-        blocks,
-        this_value,
-        parameter_values,
-    } = parts;
-    let entry_arguments = blocks
-        .get(&entry)
-        .expect("the entry block is always solved")
-        .entry_arguments();
-    let target_parameters = blocks
-        .iter()
-        .map(|(&id, block)| (id, block.parameters.keys().copied().collect()))
-        .collect::<HashMap<_, _>>();
-    let origins = blocks
-        .values()
-        .map(|solution| {
-            solution.block.operations.len()
-                + usize::from(solution.block.terminator_source.is_some())
-        })
-        .sum();
-    let mut source_map = SourceMap::with_capacity(origins);
-    let blocks = blocks
-        .into_iter()
-        .map(|(id, block)| (id, block.resolve(id, &target_parameters, &mut source_map)))
-        .collect();
-    MokaIRMethod {
-        access_flags: method.access_flags(),
-        name: method.name(),
-        descriptor: method.descriptor(),
-        owner: method.owner().name(),
-        entry: MethodEntry {
-            block: entry,
-            arguments: entry_arguments,
-        },
-        blocks,
-        this: this_value,
-        parameters: parameter_values,
-        source_map,
+impl<'class> DataflowParts<'class> {
+    /// Resolves block parameters and successor arguments after fixed-point analysis.
+    pub(super) fn resolve(self, method: Method<'class>) -> MokaIRMethod<'class> {
+        let Self {
+            entry,
+            blocks,
+            this_value,
+            parameter_values,
+        } = self;
+        let entry_arguments = blocks
+            .get(&entry)
+            .expect("the entry block is always solved")
+            .entry_arguments();
+        let target_parameters = blocks
+            .iter()
+            .map(|(&id, block)| (id, block.parameters.keys().copied().collect()))
+            .collect::<HashMap<_, _>>();
+        let origins = blocks
+            .values()
+            .map(|solution| {
+                solution.block.operations.len()
+                    + usize::from(solution.block.terminator_source.is_some())
+            })
+            .sum();
+        let mut source_map = SourceMap::with_capacity(origins);
+        let blocks = blocks
+            .into_iter()
+            .map(|(id, block)| (id, block.resolve(id, &target_parameters, &mut source_map)))
+            .collect();
+        MokaIRMethod {
+            access_flags: method.access_flags(),
+            name: method.name(),
+            descriptor: method.descriptor(),
+            owner: method.owner().name(),
+            entry: MethodEntry {
+                block: entry,
+                arguments: entry_arguments,
+            },
+            blocks,
+            this: this_value,
+            parameters: parameter_values,
+            source_map,
+        }
     }
 }

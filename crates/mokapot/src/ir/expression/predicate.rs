@@ -51,42 +51,17 @@ pub enum Predicate<'class> {
 }
 
 impl BooleanVariable<Predicate<'_>> {
-    fn canonicalize(self) -> Self {
+    pub(crate) fn canonicalize(self) -> Self {
         match self {
-            Self::Positive(predicate) => canonicalize_predicate(predicate),
-            Self::Negative(predicate) => !canonicalize_predicate(predicate),
+            Self::Positive(predicate) => predicate.into_canonical_literal(),
+            Self::Negative(predicate) => !predicate.into_canonical_literal(),
         }
-    }
-}
-
-const fn canonicalize_predicate(predicate: Predicate<'_>) -> BooleanVariable<Predicate<'_>> {
-    use BooleanVariable::{Negative, Positive};
-    use Predicate::{
-        Equal, GreaterThan, GreaterThanOrEqual, IsNegative, IsNonNegative, IsNonPositive,
-        IsNonZero, IsNotNull, IsNull, IsPositive, IsZero, LessThan, LessThanOrEqual, NotEqual,
-    };
-
-    match predicate {
-        Equal(lhs, rhs) => Positive(Equal(lhs, rhs)),
-        NotEqual(lhs, rhs) => Negative(Equal(lhs, rhs)),
-        LessThan(lhs, rhs) => Positive(LessThan(lhs, rhs)),
-        LessThanOrEqual(lhs, rhs) => Negative(LessThan(rhs, lhs)),
-        GreaterThan(lhs, rhs) => Positive(LessThan(rhs, lhs)),
-        GreaterThanOrEqual(lhs, rhs) => Negative(LessThan(lhs, rhs)),
-        IsNull(value) => Positive(IsNull(value)),
-        IsNotNull(value) => Negative(IsNull(value)),
-        IsZero(value) => Positive(IsZero(value)),
-        IsNonZero(value) => Negative(IsZero(value)),
-        IsPositive(value) => Positive(IsPositive(value)),
-        IsNegative(value) => Positive(IsNegative(value)),
-        IsNonNegative(value) => Negative(IsNegative(value)),
-        IsNonPositive(value) => Negative(IsPositive(value)),
     }
 }
 
 impl<'class> From<Predicate<'class>> for BooleanVariable<Predicate<'class>> {
     fn from(predicate: Predicate<'class>) -> Self {
-        BooleanVariable::Positive(predicate).canonicalize()
+        predicate.into_canonical_literal()
     }
 }
 
@@ -100,22 +75,32 @@ pub enum PathValue<'class> {
 }
 
 impl<'class> Predicate<'class> {
-    pub(crate) fn map_values(
-        &self,
-        mut map: impl FnMut(&PathValue<'class>) -> PathValue<'class>,
-    ) -> Self {
-        let mut mapped = self.clone();
-        let Ok(()) = mapped.try_for_each_value_mut(|value| {
-            *value = map(value);
-            Ok::<_, !>(())
-        });
-        mapped
+    const fn into_canonical_literal(self) -> BooleanVariable<Self> {
+        use BooleanVariable::{Negative, Positive};
+        use Predicate::{
+            Equal, GreaterThan, GreaterThanOrEqual, IsNegative, IsNonNegative, IsNonPositive,
+            IsNonZero, IsNotNull, IsNull, IsPositive, IsZero, LessThan, LessThanOrEqual, NotEqual,
+        };
+
+        match self {
+            Equal(lhs, rhs) => Positive(Equal(lhs, rhs)),
+            NotEqual(lhs, rhs) => Negative(Equal(lhs, rhs)),
+            LessThan(lhs, rhs) => Positive(LessThan(lhs, rhs)),
+            LessThanOrEqual(lhs, rhs) => Negative(LessThan(rhs, lhs)),
+            GreaterThan(lhs, rhs) => Positive(LessThan(rhs, lhs)),
+            GreaterThanOrEqual(lhs, rhs) => Negative(LessThan(lhs, rhs)),
+            IsNull(value) => Positive(IsNull(value)),
+            IsNotNull(value) => Negative(IsNull(value)),
+            IsZero(value) => Positive(IsZero(value)),
+            IsNonZero(value) => Negative(IsZero(value)),
+            IsPositive(value) => Positive(IsPositive(value)),
+            IsNegative(value) => Positive(IsNegative(value)),
+            IsNonNegative(value) => Negative(IsNegative(value)),
+            IsNonPositive(value) => Negative(IsPositive(value)),
+        }
     }
 
-    pub(crate) fn try_for_each_value_mut<E>(
-        &mut self,
-        mut visit: impl FnMut(&mut PathValue<'class>) -> Result<(), E>,
-    ) -> Result<(), E> {
+    pub(crate) fn for_each_value_mut(&mut self, mut visit: impl FnMut(&mut PathValue<'class>)) {
         use Predicate::{
             Equal, GreaterThan, GreaterThanOrEqual, IsNegative, IsNonNegative, IsNonPositive,
             IsNonZero, IsNotNull, IsNull, IsPositive, IsZero, LessThan, LessThanOrEqual, NotEqual,
@@ -128,8 +113,8 @@ impl<'class> Predicate<'class> {
             | LessThanOrEqual(lhs, rhs)
             | GreaterThan(lhs, rhs)
             | GreaterThanOrEqual(lhs, rhs) => {
-                visit(lhs)?;
-                visit(rhs)
+                visit(lhs);
+                visit(rhs);
             }
             IsNull(value) | IsNotNull(value) | IsZero(value) | IsNonZero(value)
             | IsPositive(value) | IsNegative(value) | IsNonNegative(value)

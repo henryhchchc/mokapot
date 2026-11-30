@@ -16,6 +16,15 @@ pub enum BooleanVariable<P> {
     Negative(P),
 }
 
+impl<P> BooleanVariable<P> {
+    pub(crate) fn map<Q>(self, map: impl FnOnce(P) -> Q) -> BooleanVariable<Q> {
+        match self {
+            Self::Positive(predicate) => BooleanVariable::Positive(map(predicate)),
+            Self::Negative(predicate) => BooleanVariable::Negative(map(predicate)),
+        }
+    }
+}
+
 impl<P> Not for BooleanVariable<P> {
     type Output = Self;
 

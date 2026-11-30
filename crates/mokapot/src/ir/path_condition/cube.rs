@@ -78,9 +78,7 @@ impl<P> Cube<P> {
     {
         branch_guard
             .into_iter()
-            .try_fold(Cube::one(), |mut cube, literal| {
-                (cube.insert(literal) != InsertResult::Contradiction).then_some(cube)
-            })
+            .try_fold(Self::one(), Self::conjoin_literal)
     }
 
     pub(super) fn predicates(&self) -> impl Iterator<Item = &P> {

@@ -12,7 +12,6 @@ use std::collections::HashMap;
 
 pub(super) use block_exit::{BlockExit, ExceptionArm, ExceptionTarget};
 
-use super::error::Error;
 use crate::{
     ir::BlockId,
     jvm::{
@@ -20,12 +19,6 @@ use crate::{
         code::{MethodBody, ProgramCounter},
     },
 };
-
-/// Builds the reachable control-flow graph used by the later dataflow stage.
-#[inline]
-pub(super) fn analyze(method: Method<'_>) -> Result<Cfg<'_>, Error> {
-    builder::build(method)
-}
 
 /// A control-flow graph whose block identities are fixed before dataflow
 /// propagation begins.

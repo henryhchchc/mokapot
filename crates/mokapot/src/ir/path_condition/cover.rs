@@ -23,13 +23,12 @@ where
 
 impl<P> Eq for Cover<P> where P: Hash + Eq {}
 
-/// The lattice order: compares covers by entailment, unlike the structural
-/// equality above.
-impl<P> PartialOrd for Cover<P>
-where
-    P: Hash + Eq + Clone,
-{
-    fn partial_cmp(&self, other: &Self) -> Option<cmp::Ordering> {
+impl<P> Cover<P> {
+    /// Compares covers by entailment.
+    pub(super) fn entailment_cmp(&self, other: &Self) -> Option<cmp::Ordering>
+    where
+        P: Hash + Eq + Clone,
+    {
         if self.cubes == other.cubes {
             return Some(cmp::Ordering::Equal);
         }
@@ -41,9 +40,7 @@ where
             (false, false) => None,
         }
     }
-}
 
-impl<P> Cover<P> {
     pub(super) fn one() -> Self
     where
         P: Hash + Eq,

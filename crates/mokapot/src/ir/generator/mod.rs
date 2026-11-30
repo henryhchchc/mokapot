@@ -23,7 +23,7 @@ use super::MokaIRMethod;
 use crate::jvm::Method;
 
 pub(super) fn generate(method: Method<'_>) -> Result<MokaIRMethod<'_>, MokaIRBuildError> {
-    let cfg = control_flow::analyze(method)?;
+    let cfg = control_flow::Cfg::build(method)?;
     let mut ir = data_flow::lift(cfg)?;
     canonicalize::canonicalize_values(&mut ir.entry, &mut ir.blocks);
     Ok(ir)

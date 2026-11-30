@@ -3,9 +3,7 @@
 use std::collections::HashMap;
 
 use super::Substitutions;
-use crate::ir::{
-    BasicBlock, BlockId, BlockKind, MethodEntry, Successor, ValueId, generator::remap::RemapValues,
-};
+use crate::ir::{BasicBlock, BlockId, BlockKind, MethodEntry, Successor, ValueId};
 
 /// Drops eliminated parameters and rewrites uses to their canonical values.
 pub(super) fn apply_substitutions(
@@ -57,9 +55,9 @@ fn rewrite_block(
         *exception = canonical(*exception);
     }
     for operation in operations {
-        rewrite_ops(operation, canonical);
+        operation.remap_values(canonical);
     }
-    rewrite_ops(terminator, canonical);
+    terminator.remap_values(canonical);
     for edge in terminator.arms_mut() {
         if let Successor::Block {
             target,
@@ -69,7 +67,7 @@ fn rewrite_block(
         } = edge
         {
             rewrite_arguments(arguments, *target, removed_indices, canonical);
-            rewrite_ops(transfer, canonical);
+            transfer.remap_values(canonical);
         }
     }
 }
@@ -95,10 +93,6 @@ fn rewrite_arguments(
     for argument in arguments {
         *argument = canonical(*argument);
     }
-}
-
-fn rewrite_ops<T: RemapValues>(value: &mut T, canonical: &impl Fn(ValueId) -> ValueId) {
-    value.try_remap_values(&mut |value| Ok::<_, !>(canonical(value)));
 }
 
 #[cfg(test)]
