@@ -37,7 +37,6 @@ impl<'class> BlockSolution<'class> {
                 target,
                 transfer,
                 frame,
-                ..
             } => {
                 let positions = target_parameters
                     .get(&target)
@@ -48,7 +47,7 @@ impl<'class> BlockSolution<'class> {
                     transfer,
                 }
             }
-            FrameArm::Unwind { .. } => Successor::Unwind,
+            FrameArm::Unwind => Successor::Unwind,
         });
         let parameters = parameters
             .into_values()

@@ -2,16 +2,14 @@
 
 use super::Frame;
 use crate::{
-    ir::{
-        BlockId, BlockKind, ControlTransfer, Operation, Terminator, generator::control_flow::ArmKey,
-    },
+    ir::{BlockId, BlockKind, ControlTransfer, Operation, Terminator},
     jvm::code::ProgramCounter,
 };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub(crate) enum FrameSource {
     Entry,
-    Predecessor { source: BlockId, arm: ArmKey },
+    Predecessor { source: BlockId, arm_index: usize },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -27,8 +25,6 @@ pub(crate) struct FrameBlock<'class> {
 pub(crate) enum FrameArm<'class> {
     /// A continuation into `target`, carrying the frame delivered there.
     Block {
-        /// The arm's structural identity within its source.
-        arm: ArmKey,
         /// The destination block.
         target: BlockId,
         /// The state transfer associated with this arm.
@@ -37,22 +33,17 @@ pub(crate) enum FrameArm<'class> {
         frame: Frame,
     },
     /// An exception escaping the method.
-    Unwind {
-        /// The arm's structural identity within its source.
-        arm: ArmKey,
-    },
+    Unwind,
 }
 
 impl<'class> FrameArm<'class> {
     /// Builds a continuation into `target` carrying `frame`.
     pub(super) const fn block(
-        arm: ArmKey,
         target: BlockId,
         transfer: ControlTransfer<'class>,
         frame: Frame,
     ) -> Self {
         Self::Block {
-            arm,
             target,
             transfer,
             frame,
@@ -64,21 +55,23 @@ pub(super) type FrameTerminator<'class> = Terminator<'class, FrameArm<'class>>;
 
 impl FrameBlock<'_> {
     /// The frames this block sends to its successors.
+    ///
+    /// The CFG fixes arm order across interpretations. The index distinguishes
+    /// parallel edges to the same target.
     pub(crate) fn outgoing_frames(
         &self,
         source: BlockId,
     ) -> impl Iterator<Item = (FrameSource, BlockId, &Frame)> {
         self.terminator
             .arms()
-            .filter_map(move |frame_arm| match frame_arm {
-                FrameArm::Block {
-                    arm, target, frame, ..
-                } => Some((
-                    FrameSource::Predecessor { source, arm: *arm },
+            .enumerate()
+            .filter_map(move |(arm_index, arm)| match arm {
+                FrameArm::Block { target, frame, .. } => Some((
+                    FrameSource::Predecessor { source, arm_index },
                     *target,
                     frame,
                 )),
-                FrameArm::Unwind { .. } => None,
+                FrameArm::Unwind => None,
             })
     }
 }

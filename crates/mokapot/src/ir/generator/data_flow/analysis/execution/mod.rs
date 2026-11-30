@@ -14,7 +14,7 @@ use crate::{
     ir::{
         BlockId, BlockKind, ControlTransfer,
         generator::{
-            control_flow::{ArmKey, BlockExit, Cfg, CfgNode},
+            control_flow::{BlockExit, Cfg, CfgNode},
             error::{Error, ResultExt},
         },
     },
@@ -74,12 +74,7 @@ impl<'method> BlockInterpreter<'method, '_> {
         input: Frame,
         kind: BlockKind,
     ) -> FrameBlock<'method> {
-        let target = FrameArm::block(
-            ArmKey::Unconditional,
-            successor,
-            ControlTransfer::Unconditional,
-            input,
-        );
+        let target = FrameArm::block(successor, ControlTransfer::Unconditional, input);
         FrameBlock {
             kind,
             operations: Vec::new(),

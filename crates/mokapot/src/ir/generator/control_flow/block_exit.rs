@@ -68,25 +68,6 @@ pub(crate) enum ExceptionTarget<T> {
     Unwind,
 }
 
-/// The structural identity of one outgoing arm within its source.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub(crate) enum ArmKey {
-    /// The ordinary continuation after the final instruction.
-    Continue,
-    /// The destination of an unconditional transfer.
-    Unconditional,
-    /// The taken destination of a conditional branch.
-    Taken,
-    /// The not-taken destination of a conditional branch.
-    Otherwise,
-    /// The destination of one switch case, keyed by its matched value.
-    Case(i32),
-    /// The destination of a switch when no case matches.
-    Default,
-    /// The exception arm at the given position in its source's exception-arm list.
-    Exception(usize),
-}
-
 impl<'class> BlockExit<'class, ProgramCounter> {
     /// Classifies the control transfer of `instruction` at `pc` within `body`.
     pub(super) fn of(

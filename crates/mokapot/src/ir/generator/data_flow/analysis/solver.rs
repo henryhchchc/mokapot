@@ -40,20 +40,14 @@ impl<'method, 'cfg> DataflowSolver<'method, 'cfg> {
         while let Some(block_id) = worklist.pop() {
             let state = self
                 .blocks
-                .get_mut(&block_id)
+                .get(&block_id)
                 .expect("every scheduled block has analysis state");
 
             let input = state.input();
             let block = self
                 .interpreter
                 .interpret(&mut self.values, block_id, input)?;
-            let outputs = block
-                .outgoing_frames(block_id)
-                .map(|(source, target, frame)| (source, target, frame.clone()))
-                .collect::<Vec<_>>();
-            state.complete(block);
-
-            for (source, target, frame) in outputs {
+            for (source, target, frame) in block.outgoing_frames(block_id) {
                 let input_changed = match self.blocks.entry(target) {
                     Entry::Occupied(mut entry) => entry
                         .get_mut()
@@ -63,7 +57,7 @@ impl<'method, 'cfg> DataflowSolver<'method, 'cfg> {
                             kind: kind.into(),
                         })?,
                     Entry::Vacant(entry) => {
-                        entry.insert(BlockState::new(source, frame));
+                        entry.insert(BlockState::new(source, frame.clone()));
                         true
                     }
                 };
@@ -71,6 +65,10 @@ impl<'method, 'cfg> DataflowSolver<'method, 'cfg> {
                     worklist.schedule(target);
                 }
             }
+            self.blocks
+                .get_mut(&block_id)
+                .expect("interpreting a block preserves its state")
+                .record_result(block);
         }
 
         let blocks = self

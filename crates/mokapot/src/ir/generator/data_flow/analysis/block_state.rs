@@ -15,7 +15,7 @@ pub(super) struct BlockState<'class> {
     parameters: BlockParameters,
     /// The most recently merged input frame.
     input: Frame,
-    /// The interpretation of `input`, once the block has run with it.
+    /// The latest interpretation. A changed input schedules another run.
     result: Option<FrameBlock<'class>>,
 }
 
@@ -32,13 +32,13 @@ impl<'class> BlockState<'class> {
     pub(super) fn add_frame(
         &mut self,
         source: FrameSource,
-        frame: Frame,
+        frame: &Frame,
         values: &mut ValueContext,
     ) -> Result<bool, FrameError> {
         match self.incoming_frames.entry(source) {
-            Entry::Occupied(entry) if entry.get() == &frame => return Ok(false),
+            Entry::Occupied(entry) if entry.get() == frame => return Ok(false),
             entry => {
-                entry.insert_entry(frame);
+                entry.insert_entry(frame.clone());
             }
         }
         debug_assert!(
@@ -48,7 +48,9 @@ impl<'class> BlockState<'class> {
         let input = self
             .parameters
             .merge(self.incoming_frames.values(), values)?;
-        Ok(self.update_input(input))
+        let changed = self.input != input;
+        self.input = input;
+        Ok(changed)
     }
 
     /// The frame this block is to be interpreted with.
@@ -56,11 +58,7 @@ impl<'class> BlockState<'class> {
         self.input.clone()
     }
 
-    pub(super) fn complete(&mut self, block: FrameBlock<'class>) {
-        debug_assert!(
-            self.result.is_none(),
-            "a block was completed without being reinterpreted"
-        );
+    pub(super) fn record_result(&mut self, block: FrameBlock<'class>) {
         self.result = Some(block);
     }
 
@@ -73,17 +71,6 @@ impl<'class> BlockState<'class> {
             parameters: self.parameters.declared,
             block,
         }
-    }
-
-    /// Records a freshly merged input frame, reporting whether it differs from
-    /// the frame the block last executed with.
-    fn update_input(&mut self, input: Frame) -> bool {
-        if self.input == input {
-            return false;
-        }
-        self.input = input;
-        self.result = None;
-        true
     }
 }
 
