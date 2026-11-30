@@ -45,56 +45,45 @@ const PREVIEW_FEATURES: u16 = u16::MAX;
 
 impl Version {
     pub(super) fn from_versions(major: u16, minor: u16) -> Result<Self, ParseError> {
-        match (major, minor) {
-            (45, minor) => Ok(Version::Jdk1_1(minor)),
-            (46, minor) => Ok(Version::Jdk1_2(minor)),
-            (47, minor) => Ok(Version::Jdk1_3(minor)),
-            (48, minor) => Ok(Version::Jdk1_4(minor)),
-            (49, minor) => Ok(Version::Jdk5(minor)),
-            (50, minor) => Ok(Version::Jdk6(minor)),
-            (51, minor) => Ok(Version::Jdk7(minor)),
-            (52, minor) => Ok(Version::Jdk8(minor)),
-            (53, minor) => Ok(Version::Jdk9(minor)),
-            (54, minor) => Ok(Version::Jdk10(minor)),
-            (55, minor) => Ok(Version::Jdk11(minor)),
-            (56, 0x0000) => Ok(Version::Jdk12(false)),
-            (56, PREVIEW_FEATURES) => Ok(Version::Jdk12(true)),
-            (57, 0x0000) => Ok(Version::Jdk13(false)),
-            (57, PREVIEW_FEATURES) => Ok(Version::Jdk13(true)),
-            (58, 0x0000) => Ok(Version::Jdk14(false)),
-            (58, PREVIEW_FEATURES) => Ok(Version::Jdk14(true)),
-            (59, 0x0000) => Ok(Version::Jdk15(false)),
-            (59, PREVIEW_FEATURES) => Ok(Version::Jdk15(true)),
-            (60, 0x0000) => Ok(Version::Jdk16(false)),
-            (60, PREVIEW_FEATURES) => Ok(Version::Jdk16(true)),
-            (61, 0x0000) => Ok(Version::Jdk17(false)),
-            (61, PREVIEW_FEATURES) => Ok(Version::Jdk17(true)),
-            (62, 0x0000) => Ok(Version::Jdk18(false)),
-            (62, PREVIEW_FEATURES) => Ok(Version::Jdk18(true)),
-            (63, 0x0000) => Ok(Version::Jdk19(false)),
-            (63, PREVIEW_FEATURES) => Ok(Version::Jdk19(true)),
-            (64, 0x0000) => Ok(Version::Jdk20(false)),
-            (64, PREVIEW_FEATURES) => Ok(Version::Jdk20(true)),
-            (65, 0x0000) => Ok(Version::Jdk21(false)),
-            (65, PREVIEW_FEATURES) => Ok(Version::Jdk21(true)),
-            (66, 0x0000) => Ok(Version::Jdk22(false)),
-            (66, PREVIEW_FEATURES) => Ok(Version::Jdk22(true)),
-            (67, 0x0000) => Ok(Version::Jdk23(false)),
-            (67, PREVIEW_FEATURES) => Ok(Version::Jdk23(true)),
-            (68, 0x0000) => Ok(Version::Jdk24(false)),
-            (68, PREVIEW_FEATURES) => Ok(Version::Jdk24(true)),
-            (69, 0x0000) => Ok(Version::Jdk25(false)),
-            (69, PREVIEW_FEATURES) => Ok(Version::Jdk25(true)),
-            (70, 0x0000) => Ok(Version::Jdk26(false)),
-            (70, PREVIEW_FEATURES) => Ok(Version::Jdk26(true)),
-            (71, 0x0000) => Ok(Version::Jdk27(false)),
-            (71, PREVIEW_FEATURES) => Ok(Version::Jdk27(true)),
-            (major, minor) if major > Version::LATEST.major() => {
-                Err(ParseError::from_kind(ParseErrorKind::UnsupportedVersion {
-                    major,
-                    minor,
-                }))
-            }
+        if major > Self::LATEST.major() {
+            return Err(ParseError::from_kind(ParseErrorKind::UnsupportedVersion {
+                major,
+                minor,
+            }));
+        }
+        if major >= 56 && !matches!(minor, 0 | PREVIEW_FEATURES) {
+            return Err(ParseError::malform("Invalid class version"));
+        }
+        let preview = minor == PREVIEW_FEATURES;
+
+        match major {
+            45 => Ok(Self::Jdk1_1(minor)),
+            46 => Ok(Self::Jdk1_2(minor)),
+            47 => Ok(Self::Jdk1_3(minor)),
+            48 => Ok(Self::Jdk1_4(minor)),
+            49 => Ok(Self::Jdk5(minor)),
+            50 => Ok(Self::Jdk6(minor)),
+            51 => Ok(Self::Jdk7(minor)),
+            52 => Ok(Self::Jdk8(minor)),
+            53 => Ok(Self::Jdk9(minor)),
+            54 => Ok(Self::Jdk10(minor)),
+            55 => Ok(Self::Jdk11(minor)),
+            56 => Ok(Self::Jdk12(preview)),
+            57 => Ok(Self::Jdk13(preview)),
+            58 => Ok(Self::Jdk14(preview)),
+            59 => Ok(Self::Jdk15(preview)),
+            60 => Ok(Self::Jdk16(preview)),
+            61 => Ok(Self::Jdk17(preview)),
+            62 => Ok(Self::Jdk18(preview)),
+            63 => Ok(Self::Jdk19(preview)),
+            64 => Ok(Self::Jdk20(preview)),
+            65 => Ok(Self::Jdk21(preview)),
+            66 => Ok(Self::Jdk22(preview)),
+            67 => Ok(Self::Jdk23(preview)),
+            68 => Ok(Self::Jdk24(preview)),
+            69 => Ok(Self::Jdk25(preview)),
+            70 => Ok(Self::Jdk26(preview)),
+            71 => Ok(Self::Jdk27(preview)),
             _ => Err(ParseError::malform("Invalid class version")),
         }
     }

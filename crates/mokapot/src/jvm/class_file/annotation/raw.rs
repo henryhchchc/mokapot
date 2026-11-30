@@ -78,8 +78,7 @@ pub struct TypePathElement {
 pub struct TypeAnnotation<'a> {
     pub target_info: TargetInfo<'a>,
     pub target_path: &'a [TypePathElement],
-    pub annotation_type: ConstantPoolIndex,
-    pub element_value_pairs: Box<[(ConstantPoolIndex, ElementValueInfo)]>,
+    pub annotation: Annotation,
 }
 
 impl<'a> Decode<'a> for TypeAnnotation<'a> {
@@ -87,18 +86,11 @@ impl<'a> Decode<'a> for TypeAnnotation<'a> {
         let target_info = TargetInfo::decode(bytes)?;
         let target_path_length = u8::decode(bytes)?;
         let target_path = try_borrow_view(bytes, usize::from(target_path_length))?;
-        let annotation_type = Decode::decode(bytes)?;
-        let num_element_value_pairs = u16::decode(bytes)?;
-        let element_value_pairs = parse_repeated(bytes, num_element_value_pairs, |bytes| {
-            let element_name = Decode::decode(bytes)?;
-            let element_value = ElementValueInfo::decode(bytes)?;
-            Ok((element_name, element_value))
-        })?;
+        let annotation = Annotation::decode(bytes)?;
         Ok(Self {
             target_info,
             target_path,
-            annotation_type,
-            element_value_pairs,
+            annotation,
         })
     }
 }

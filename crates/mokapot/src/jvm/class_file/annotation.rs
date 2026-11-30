@@ -39,11 +39,10 @@ impl Resolve for raw::Annotation {
     type Output = AnnotationData;
 
     fn resolve(self, ctx: &mut ResolutionContext) -> Result<Self::Output, ParseError> {
-        let raw = self;
         let raw::Annotation {
             annotation_type,
             element_value_pairs,
-        } = raw;
+        } = self;
         let annotation_type = ctx.constant_pool.intern_field_type(annotation_type)?;
         let element_value_pairs = element_value_pairs
             .into_iter()
@@ -64,13 +63,11 @@ impl Resolve for raw::TypeAnnotation<'_> {
     type Output = TypeAnnotationData;
 
     fn resolve(self, ctx: &mut ResolutionContext) -> Result<Self::Output, ParseError> {
-        let raw = self;
         let raw::TypeAnnotation {
             target_info,
             target_path,
-            annotation_type,
-            element_value_pairs,
-        } = raw;
+            annotation,
+        } = self;
 
         let target_info = TargetInfo::try_from(target_info)?;
         let target_path = target_path
@@ -78,15 +75,10 @@ impl Resolve for raw::TypeAnnotation<'_> {
             .copied()
             .map(TypePathElement::try_from)
             .try_collect_exact()?;
-        let annotation_type = ctx.constant_pool.intern_field_type(annotation_type)?;
-        let element_value_pairs = element_value_pairs
-            .into_iter()
-            .map(|(name, value)| {
-                let element_name = ctx.constant_pool.utf8_id(name)?;
-                let element_value = value.resolve(ctx)?;
-                Ok((element_name, element_value))
-            })
-            .try_collect_exact()?;
+        let AnnotationData {
+            annotation_type,
+            element_value_pairs,
+        } = annotation.resolve(ctx)?;
         Ok(TypeAnnotationData {
             annotation_type,
             target_info,

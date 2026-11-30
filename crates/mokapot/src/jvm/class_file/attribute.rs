@@ -14,7 +14,7 @@ use super::{
     code::{LocalVariableDescriptorEntry, LocalVariableSignatureEntry},
     decoder::{parse_repeated, try_borrow_view},
     module::raw as module_raw,
-    resolve::{Resolve, decode_resolved},
+    resolve::{Resolve, decode_resolved, decode_resolved_list},
 };
 use crate::{
     intrinsics::see_jvm_spec,
@@ -132,10 +132,6 @@ impl Attribute {
 impl Resolve for &AttributeInfo {
     type Output = Attribute;
 
-    #[expect(
-        clippy::too_many_lines,
-        reason = "Dispatches JVM attributes with explicit wire counts"
-    )]
     fn resolve(self, ctx: &mut ResolutionContext) -> Result<Self::Output, ParseError> {
         let pool = &ctx.constant_pool;
         let name_id = pool.utf8_id(self.attribute_name)?;
@@ -147,13 +143,8 @@ impl Resolve for &AttributeInfo {
                 .constant_value_id(Decode::decode(bytes)?)
                 .map(Attribute::ConstantValue),
             b"Code" => decode_resolved::<code_raw::Code>(bytes, ctx).map(Attribute::Code),
-            b"StackMapTable" => {
-                let count = u16::decode(bytes)?;
-                parse_repeated(bytes, count, |bytes| {
-                    decode_resolved::<code_raw::StackMapFrameInfo>(bytes, ctx)
-                })
-                .map(Attribute::StackMapTable)
-            }
+            b"StackMapTable" => decode_resolved_list::<code_raw::StackMapFrameInfo>(bytes, ctx)
+                .map(Attribute::StackMapTable),
             b"Exceptions" => {
                 decode_pool_indices(bytes, |index| pool.class_id(index)).map(Attribute::Exceptions)
             }
@@ -183,62 +174,29 @@ impl Resolve for &AttributeInfo {
                     .map(Attribute::LocalVariableTypeTable)
             }
             b"RuntimeVisibleAnnotations" => {
-                let count = u16::decode(bytes)?;
-                parse_repeated(bytes, count, |bytes| {
-                    decode_resolved::<annotation_raw::Annotation>(bytes, ctx)
-                })
-                .map(Attribute::RuntimeVisibleAnnotations)
+                decode_resolved_list::<annotation_raw::Annotation>(bytes, ctx)
+                    .map(Attribute::RuntimeVisibleAnnotations)
             }
             b"RuntimeInvisibleAnnotations" => {
-                let count = u16::decode(bytes)?;
-                parse_repeated(bytes, count, |bytes| {
-                    decode_resolved::<annotation_raw::Annotation>(bytes, ctx)
-                })
-                .map(Attribute::RuntimeInvisibleAnnotations)
+                decode_resolved_list::<annotation_raw::Annotation>(bytes, ctx)
+                    .map(Attribute::RuntimeInvisibleAnnotations)
             }
-            b"RuntimeVisibleParameterAnnotations" => {
-                let count = u8::decode(bytes)?;
-                parse_repeated(bytes, count, |bytes| {
-                    let count = u16::decode(bytes)?;
-                    parse_repeated(bytes, count, |bytes| {
-                        decode_resolved::<annotation_raw::Annotation>(bytes, ctx)
-                    })
-                })
-                .map(Attribute::RuntimeVisibleParameterAnnotations)
-            }
-            b"RuntimeInvisibleParameterAnnotations" => {
-                let count = u8::decode(bytes)?;
-                parse_repeated(bytes, count, |bytes| {
-                    let count = u16::decode(bytes)?;
-                    parse_repeated(bytes, count, |bytes| {
-                        decode_resolved::<annotation_raw::Annotation>(bytes, ctx)
-                    })
-                })
-                .map(Attribute::RuntimeInvisibleParameterAnnotations)
-            }
+            b"RuntimeVisibleParameterAnnotations" => decode_parameter_annotations(bytes, ctx)
+                .map(Attribute::RuntimeVisibleParameterAnnotations),
+            b"RuntimeInvisibleParameterAnnotations" => decode_parameter_annotations(bytes, ctx)
+                .map(Attribute::RuntimeInvisibleParameterAnnotations),
             b"RuntimeVisibleTypeAnnotations" => {
-                let count = u16::decode(bytes)?;
-                parse_repeated(bytes, count, |bytes| {
-                    decode_resolved::<annotation_raw::TypeAnnotation>(bytes, ctx)
-                })
-                .map(Attribute::RuntimeVisibleTypeAnnotations)
+                decode_resolved_list::<annotation_raw::TypeAnnotation>(bytes, ctx)
+                    .map(Attribute::RuntimeVisibleTypeAnnotations)
             }
             b"RuntimeInvisibleTypeAnnotations" => {
-                let count = u16::decode(bytes)?;
-                parse_repeated(bytes, count, |bytes| {
-                    decode_resolved::<annotation_raw::TypeAnnotation>(bytes, ctx)
-                })
-                .map(Attribute::RuntimeInvisibleTypeAnnotations)
+                decode_resolved_list::<annotation_raw::TypeAnnotation>(bytes, ctx)
+                    .map(Attribute::RuntimeInvisibleTypeAnnotations)
             }
             b"AnnotationDefault" => decode_resolved::<annotation_raw::ElementValueInfo>(bytes, ctx)
                 .map(Attribute::AnnotationDefault),
-            b"BootstrapMethods" => {
-                let count = u16::decode(bytes)?;
-                parse_repeated(bytes, count, |bytes| {
-                    decode_resolved::<&class_raw::BootstrapMethod>(bytes, ctx)
-                })
-                .map(Attribute::BootstrapMethods)
-            }
+            b"BootstrapMethods" => decode_resolved_list::<&class_raw::BootstrapMethod>(bytes, ctx)
+                .map(Attribute::BootstrapMethods),
             b"MethodParameters" => decode_resolved::<&raw::MethodParameters>(bytes, ctx)
                 .map(Attribute::MethodParameters),
             b"Module" => {
@@ -255,13 +213,8 @@ impl Resolve for &AttributeInfo {
             b"NestMembers" => {
                 decode_pool_indices(bytes, |index| pool.class_id(index)).map(Attribute::NestMembers)
             }
-            b"Record" => {
-                let count = u16::decode(bytes)?;
-                parse_repeated(bytes, count, |bytes| {
-                    decode_resolved::<class_raw::RecordComponentInfo>(bytes, ctx)
-                })
-                .map(Attribute::Record)
-            }
+            b"Record" => decode_resolved_list::<class_raw::RecordComponentInfo>(bytes, ctx)
+                .map(Attribute::Record),
             b"PermittedSubclasses" => decode_pool_indices(bytes, |index| pool.class_id(index))
                 .map(Attribute::PermittedSubclasses),
             _ => {
@@ -278,6 +231,16 @@ impl Resolve for &AttributeInfo {
         }
         Ok(result)
     }
+}
+
+fn decode_parameter_annotations(
+    bytes: &mut &[u8],
+    ctx: &mut ResolutionContext,
+) -> Result<Box<[Box<[AnnotationData]>]>, ParseError> {
+    let count = u8::decode(bytes)?;
+    parse_repeated(bytes, count, |bytes| {
+        decode_resolved_list::<annotation_raw::Annotation>(bytes, ctx)
+    })
 }
 
 #[cfg(test)]
