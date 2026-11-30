@@ -19,31 +19,33 @@ use crate::{
 
 use super::{RawConstantPool, RawEntry, Slot};
 
-pub(crate) fn resolve(raw: RawConstantPool<'_>) -> Result<ConstantPoolBuilder, ParseError> {
-    let count = raw.count();
-    let mut pending = raw.into_slots();
-    let utf8_capacity = pending.iter().try_fold(0_usize, |total, slot| {
-        let len = match slot {
-            Slot::Entry(RawEntry::Utf8(bytes)) => bytes.len(),
-            _ => 0,
-        };
-        total
-            .checked_add(len)
-            .filter(|&len| len <= isize::MAX.unsigned_abs())
-            .context("Constant pool strings exceed allocation limits")
-    })?;
-    let mut pool = ConstantPoolBuilder::new(count, utf8_capacity);
-    for tier in 0..4 {
-        for (index, entry) in pending.iter_mut().enumerate() {
-            if let Some(raw) = entry.take_if(|entry| entry.resolution_tier() == tier) {
-                let index = u16::try_from(index).expect("constant pool count is u16");
-                resolve_entry(&mut pool, index, raw).map_err(|error| {
-                    error.add_context(format!("Invalid constant pool entry at index {index}"))
-                })?;
+impl RawConstantPool<'_> {
+    pub(crate) fn resolve(self) -> Result<ConstantPoolBuilder, ParseError> {
+        let count = self.count();
+        let mut pending = self.inner.into_slots();
+        let utf8_capacity = pending.iter().try_fold(0_usize, |total, slot| {
+            let len = match slot {
+                Slot::Entry(RawEntry::Utf8(bytes)) => bytes.len(),
+                _ => 0,
+            };
+            total
+                .checked_add(len)
+                .filter(|&len| len <= isize::MAX.unsigned_abs())
+                .context("Constant pool strings exceed allocation limits")
+        })?;
+        let mut pool = ConstantPoolBuilder::new(count, utf8_capacity);
+        for tier in 0..4 {
+            for (index, entry) in pending.iter_mut().enumerate() {
+                if let Some(raw) = entry.take_if(|entry| entry.resolution_tier() == tier) {
+                    let index = u16::try_from(index).expect("constant pool count is u16");
+                    pool.resolve_entry(index, raw).map_err(|error| {
+                        error.add_context(format!("Invalid constant pool entry at index {index}"))
+                    })?;
+                }
             }
         }
+        Ok(pool)
     }
-    Ok(pool)
 }
 
 #[cfg(test)]
@@ -137,6 +139,120 @@ impl ConstantPoolBuilder {
     pub(crate) fn finish(self) -> ConstantPool {
         self.pool
     }
+
+    fn resolve_entry(&mut self, index: u16, raw: RawEntry<'_>) -> Result<(), ParseError> {
+        let entry = match raw {
+            RawEntry::Utf8(bytes) => {
+                let value = JavaStr::from_cesu8(bytes).context("Invalid JVM modified UTF-8")?;
+                self.pool.insert_utf8_at(index, value);
+                return Ok(());
+            }
+            RawEntry::Integer(value) => Entry::Integer(value.into()),
+            RawEntry::Float(value) => Entry::Float(value.into()),
+            RawEntry::Long(value) => Entry::Long(value.into()),
+            RawEntry::Double(value) => Entry::Double(value.into()),
+            RawEntry::Class { name } => self.resolve_class(name)?,
+            RawEntry::String { string } => Entry::String(self.utf8_id(string)?),
+            RawEntry::NameAndType { name, descriptor } => {
+                let name = self.utf8_id(name)?;
+                let value = if self.get_utf8(descriptor)?.as_bytes().starts_with(b"(") {
+                    NameAndType::Method(name, self.intern_method_descriptor(descriptor)?)
+                } else {
+                    NameAndType::Field(name, self.intern_field_type(descriptor)?)
+                };
+                Entry::NameAndType(value)
+            }
+            RawEntry::MethodType { descriptor } => {
+                Entry::MethodType(self.intern_method_descriptor(descriptor)?)
+            }
+            RawEntry::Module { name } => Entry::Module(
+                ModuleName::try_from(self.get_utf8(name)?).context("Invalid module name")?,
+            ),
+            RawEntry::Package { name } => Entry::Package(
+                PackageName::try_from(self.get_utf8(name)?).context("Invalid package name")?,
+            ),
+            RawEntry::FieldRef {
+                class,
+                name_and_type,
+            } => Entry::FieldRef(FieldRefData {
+                owner: self.reference_type_id(class)?,
+                name_and_type: self.field_name_and_type_id(name_and_type)?,
+            }),
+            RawEntry::MethodRef {
+                class,
+                name_and_type,
+            }
+            | RawEntry::InterfaceMethodRef {
+                class,
+                name_and_type,
+            } => {
+                let owner = self.reference_type_id(class)?;
+                let name_and_type = self.method_name_and_type_id(name_and_type)?;
+                let value = MethodRefData {
+                    owner,
+                    name_and_type,
+                };
+                if matches!(raw, RawEntry::InterfaceMethodRef { .. }) {
+                    Entry::InterfaceMethodRef(value)
+                } else {
+                    Entry::MethodRef(value)
+                }
+            }
+            RawEntry::Dynamic {
+                bootstrap_method_attr_index,
+                name_and_type,
+            } => Entry::Dynamic {
+                bootstrap_method_attr_index: bootstrap_method_attr_index.into(),
+                name_and_type: self.field_name_and_type_id(name_and_type)?,
+            },
+            RawEntry::InvokeDynamic {
+                bootstrap_method_attr_index,
+                name_and_type,
+            } => Entry::InvokeDynamic {
+                bootstrap_method_attr_index: bootstrap_method_attr_index.into(),
+                name_and_type: self.method_name_and_type_id(name_and_type)?,
+            },
+            RawEntry::MethodHandle {
+                reference_kind,
+                reference,
+            } => Entry::MethodHandle(self.resolve_method_handle(reference_kind, reference)?),
+        };
+        self.pool.insert_resolved_at(index, entry)
+    }
+
+    fn resolve_class(&self, name: ConstantPoolIndex) -> Result<Entry, ParseError> {
+        let name = self.get_utf8(name)?;
+        let reference_type = ReferenceType::try_from(name).context("Invalid type reference")?;
+        let is_binary_name = !(name.as_bytes().starts_with(b"[")
+            || name.as_bytes().starts_with(b"L") && name.as_bytes().ends_with(b";"));
+        Ok(Entry::Class {
+            reference_type,
+            is_binary_name,
+        })
+    }
+
+    fn resolve_method_handle(
+        &self,
+        kind: u8,
+        index: ConstantPoolIndex,
+    ) -> Result<MethodHandleData, ParseError> {
+        Ok(match kind {
+            1 => MethodHandleData::GetField(self.field_ref_id(index)?),
+            2 => MethodHandleData::GetStatic(self.field_ref_id(index)?),
+            3 => MethodHandleData::PutField(self.field_ref_id(index)?),
+            4 => MethodHandleData::PutStatic(self.field_ref_id(index)?),
+            5 => MethodHandleData::InvokeVirtual(self.method_ref_id(index)?),
+            6 => MethodHandleData::InvokeStatic(self.method_or_interface_ref_id(index)?),
+            7 => MethodHandleData::InvokeSpecial(self.method_or_interface_ref_id(index)?),
+            8 => MethodHandleData::NewInvokeSpecial(self.method_ref_id(index)?),
+            9 => MethodHandleData::InvokeInterface(self.interface_method_ref_id(index)?),
+            _ => {
+                return Err(ParseError::malform(
+                    "Invalid reference kind in method handle",
+                ));
+            }
+        })
+    }
 }
 
 impl Deref for ConstantPoolBuilder {
@@ -144,124 +260,6 @@ impl Deref for ConstantPoolBuilder {
     fn deref(&self) -> &Self::Target {
         &self.pool
     }
-}
-
-fn resolve_entry(
-    pool: &mut ConstantPoolBuilder,
-    index: u16,
-    raw: RawEntry<'_>,
-) -> Result<(), ParseError> {
-    let entry = match raw {
-        RawEntry::Utf8(bytes) => {
-            let value = JavaStr::from_cesu8(bytes).context("Invalid JVM modified UTF-8")?;
-            pool.pool.insert_utf8_at(index, value);
-            return Ok(());
-        }
-        RawEntry::Integer(value) => Entry::Integer(value.into()),
-        RawEntry::Float(value) => Entry::Float(value.into()),
-        RawEntry::Long(value) => Entry::Long(value.into()),
-        RawEntry::Double(value) => Entry::Double(value.into()),
-        RawEntry::Class { name } => resolve_class(pool, name)?,
-        RawEntry::String { string } => Entry::String(pool.utf8_id(string)?),
-        RawEntry::NameAndType { name, descriptor } => {
-            let name = pool.utf8_id(name)?;
-            let value = if pool.get_utf8(descriptor)?.as_bytes().starts_with(b"(") {
-                NameAndType::Method(name, pool.intern_method_descriptor(descriptor)?)
-            } else {
-                NameAndType::Field(name, pool.intern_field_type(descriptor)?)
-            };
-            Entry::NameAndType(value)
-        }
-        RawEntry::MethodType { descriptor } => {
-            Entry::MethodType(pool.intern_method_descriptor(descriptor)?)
-        }
-        RawEntry::Module { name } => Entry::Module(
-            ModuleName::try_from(pool.get_utf8(name)?).context("Invalid module name")?,
-        ),
-        RawEntry::Package { name } => Entry::Package(
-            PackageName::try_from(pool.get_utf8(name)?).context("Invalid package name")?,
-        ),
-        RawEntry::FieldRef {
-            class,
-            name_and_type,
-        } => Entry::FieldRef(FieldRefData {
-            owner: pool.reference_type_id(class)?,
-            name_and_type: pool.field_name_and_type_id(name_and_type)?,
-        }),
-        RawEntry::MethodRef {
-            class,
-            name_and_type,
-        }
-        | RawEntry::InterfaceMethodRef {
-            class,
-            name_and_type,
-        } => {
-            let owner = pool.reference_type_id(class)?;
-            let name_and_type = pool.method_name_and_type_id(name_and_type)?;
-            let value = MethodRefData {
-                owner,
-                name_and_type,
-            };
-            if matches!(raw, RawEntry::InterfaceMethodRef { .. }) {
-                Entry::InterfaceMethodRef(value)
-            } else {
-                Entry::MethodRef(value)
-            }
-        }
-        RawEntry::Dynamic {
-            bootstrap_method_attr_index,
-            name_and_type,
-        } => Entry::Dynamic {
-            bootstrap_method_attr_index: bootstrap_method_attr_index.into(),
-            name_and_type: pool.field_name_and_type_id(name_and_type)?,
-        },
-        RawEntry::InvokeDynamic {
-            bootstrap_method_attr_index,
-            name_and_type,
-        } => Entry::InvokeDynamic {
-            bootstrap_method_attr_index: bootstrap_method_attr_index.into(),
-            name_and_type: pool.method_name_and_type_id(name_and_type)?,
-        },
-        RawEntry::MethodHandle {
-            reference_kind,
-            reference,
-        } => Entry::MethodHandle(resolve_method_handle(pool, reference_kind, reference)?),
-    };
-    pool.pool.insert_resolved_at(index, entry)
-}
-
-fn resolve_class(pool: &ConstantPoolBuilder, name: ConstantPoolIndex) -> Result<Entry, ParseError> {
-    let name = pool.get_utf8(name)?;
-    let reference_type = ReferenceType::try_from(name).context("Invalid type reference")?;
-    let is_binary_name = !(name.as_bytes().starts_with(b"[")
-        || name.as_bytes().starts_with(b"L") && name.as_bytes().ends_with(b";"));
-    Ok(Entry::Class {
-        reference_type,
-        is_binary_name,
-    })
-}
-
-fn resolve_method_handle(
-    pool: &ConstantPoolBuilder,
-    kind: u8,
-    index: ConstantPoolIndex,
-) -> Result<MethodHandleData, ParseError> {
-    Ok(match kind {
-        1 => MethodHandleData::GetField(pool.field_ref_id(index)?),
-        2 => MethodHandleData::GetStatic(pool.field_ref_id(index)?),
-        3 => MethodHandleData::PutField(pool.field_ref_id(index)?),
-        4 => MethodHandleData::PutStatic(pool.field_ref_id(index)?),
-        5 => MethodHandleData::InvokeVirtual(pool.method_ref_id(index)?),
-        6 => MethodHandleData::InvokeStatic(pool.method_or_interface_ref_id(index)?),
-        7 => MethodHandleData::InvokeSpecial(pool.method_or_interface_ref_id(index)?),
-        8 => MethodHandleData::NewInvokeSpecial(pool.method_ref_id(index)?),
-        9 => MethodHandleData::InvokeInterface(pool.interface_method_ref_id(index)?),
-        _ => {
-            return Err(ParseError::malform(
-                "Invalid reference kind in method handle",
-            ));
-        }
-    })
 }
 
 impl RawEntry<'_> {

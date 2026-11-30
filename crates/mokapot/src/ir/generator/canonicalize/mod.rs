@@ -37,7 +37,7 @@ pub(super) fn canonicalize_values(
         .chain(edge_arguments)
         .map(|(parameter, &argument)| (parameter.value, argument))
         .into_group_map();
-    let substitutions = simplify::substitutions_for(inputs);
+    let substitutions = simplify::ParameterSolver::new(inputs).solve();
     if !substitutions.is_empty() {
         apply::apply_substitutions(&substitutions, entry, blocks);
     }

@@ -16,7 +16,7 @@ fn resolution_context_preserves_structured_error() {
     let raw = RawConstantPool::from_entries([RawEntry::Class {
         name: pool_index(2),
     }]);
-    let error = resolve(raw).unwrap_err();
+    let error = raw.resolve().unwrap_err();
     assert_eq!(
         error.kind(),
         ParseErrorKind::InvalidConstantPoolIndex { index: 2 }
@@ -51,7 +51,7 @@ fn resolves_and_validates_module_names() {
                 name: pool_index(1),
             },
         ]);
-        let result = resolve(raw);
+        let result = raw.resolve();
         if matches!(name, b"a:b" | b"a\xc0\x80b") {
             assert_eq!(result.unwrap_err().kind(), ParseErrorKind::Malformed);
         } else {
@@ -101,7 +101,7 @@ fn member_views_resolve_owners_names_and_descriptors() {
             name_and_type: pool_index(8),
         },
     ]);
-    let pool = resolve(raw).unwrap().finish();
+    let pool = raw.resolve().unwrap().finish();
     let name = pool.utf8(pool.utf8_id(pool_index(3)).unwrap());
     let field = pool.field_ref(pool.field_ref_id(pool_index(6)).unwrap());
     assert_eq!(field.owner().descriptor(), "[I");
@@ -167,7 +167,7 @@ fn member_resolution_rejects_invalid_owners_and_name_and_type_kinds() {
                 entry,
             ]);
             assert_matches!(
-                resolve(raw).unwrap_err().kind(),
+                raw.resolve().unwrap_err().kind(),
                 ParseErrorKind::InvalidConstantPoolIndex { index: 99 }
                     | ParseErrorKind::UnexpectedConstantPoolEntry {
                         index: 1 | 5 | 7,
@@ -187,7 +187,7 @@ fn checked_ids_preserve_values_and_reject_invalid_indices() {
         RawEntry::Utf8(b"I"),
         RawEntry::Utf8(b"V"),
     ]);
-    let mut pool = resolve(raw).unwrap();
+    let mut pool = raw.resolve().unwrap();
     for index in [2, 3, 7] {
         let expected = if index == 2 {
             ParseErrorKind::UnexpectedConstantPoolEntry {
@@ -236,7 +236,9 @@ fn class_and_package_names_parse_with_distinct_tags() {
     // Utf8 "a/b/C", Class #1, Package #1.
     let bytes = [1, 0, 5, b'a', b'/', b'b', b'/', b'C', 7, 0, 1, 20, 0, 1];
     let count = 4_u16.try_into().unwrap();
-    let pool = resolve(RawConstantPool::parse_prefix(&mut bytes.as_slice(), count).unwrap())
+    let pool = RawConstantPool::parse_prefix(&mut bytes.as_slice(), count)
+        .unwrap()
+        .resolve()
         .unwrap()
         .finish();
     let class_name: ClassName = "a/b/C".parse().unwrap();
@@ -273,7 +275,7 @@ fn class_name_accessor_rejects_descriptors() {
         ]);
         let index = 2;
 
-        let pool = resolve(pool).unwrap().finish();
+        let pool = pool.resolve().unwrap().finish();
         assert_eq!(
             pool.reference_type(pool.reference_type_id(pool_index(index)).unwrap()),
             &reference_type
@@ -305,7 +307,7 @@ fn method_handle_pool(kind: u8, tag: u8) -> Result<ConstantPool, ParseError> {
         },
         _ => unreachable!(),
     };
-    resolve(RawConstantPool::from_entries([
+    RawConstantPool::from_entries([
         RawEntry::Utf8(b"a/b/I"),
         RawEntry::Class {
             name: pool_index(1),
@@ -321,7 +323,8 @@ fn method_handle_pool(kind: u8, tag: u8) -> Result<ConstantPool, ParseError> {
             reference_kind: kind,
             reference: pool_index(6),
         },
-    ]))
+    ])
+    .resolve()
     .map(ConstantPoolBuilder::finish)
 }
 
@@ -399,7 +402,7 @@ fn forward_references_resolve_typed_values_and_keep_indices() {
         RawEntry::Utf8(b"I".as_slice()),
     ]);
     let count = raw.count();
-    let pool = resolve(raw).unwrap().finish();
+    let pool = raw.resolve().unwrap().finish();
     assert_eq!(pool.count(), count);
     assert!(pool.constant_value_id(pool_index(9)).is_err());
     let method = pool
@@ -449,7 +452,7 @@ fn resolution_rejects_invalid_dependencies_and_descriptors() {
             entry,
         ]);
         assert_matches!(
-            resolve(raw).unwrap_err().kind(),
+            raw.resolve().unwrap_err().kind(),
             ParseErrorKind::InvalidConstantPoolIndex {
                 index: 3 | u16::MAX
             } | ParseErrorKind::UnexpectedConstantPoolEntry { index: 2, .. }
@@ -468,7 +471,7 @@ fn string_entries_preserve_jvm_bytes() {
             string: pool_index(1),
         },
     ]);
-    let pool = resolve(raw).unwrap().finish();
+    let pool = raw.resolve().unwrap().finish();
     assert_eq!(pool.get_utf8(pool_index(1)).unwrap().as_bytes(), bytes);
     let constant = pool.constant_value(pool.constant_value_id(pool_index(2)).unwrap());
     let ConstantVal::String(value) = constant else {
@@ -481,5 +484,5 @@ fn string_entries_preserve_jvm_bytes() {
 #[test]
 fn malformed_utf8_entries_are_rejected_without_references() {
     let raw = RawConstantPool::from_entries([RawEntry::Utf8(b"\xff")]);
-    assert_eq!(resolve(raw).unwrap_err().kind(), ParseErrorKind::Malformed);
+    assert_eq!(raw.resolve().unwrap_err().kind(), ParseErrorKind::Malformed);
 }

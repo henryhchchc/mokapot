@@ -74,7 +74,7 @@ mod tests {
         class::Version,
         class_file::{
             class::raw::RecordComponentInfo,
-            constant_pool::{RawConstantPool, RawEntry, resolve},
+            constant_pool::{RawConstantPool, RawEntry},
         },
         errors::ParseErrorKind,
     };
@@ -83,7 +83,7 @@ mod tests {
     fn descriptor_context_preserves_invalid_pool_index() {
         let pool = RawConstantPool::from_entries([RawEntry::Utf8(b"name")]);
         let mut ctx = ResolutionContext {
-            constant_pool: resolve(pool).unwrap(),
+            constant_pool: pool.resolve().unwrap(),
             class_version: Version::LATEST,
         };
         let field = MemberInfo {

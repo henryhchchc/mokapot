@@ -6,7 +6,7 @@ fn object_verification_types_validate_indices_and_resolve_arrays() {
         class::Version,
         class_file::{
             Decode,
-            constant_pool::{RawConstantPool, RawEntry, resolve},
+            constant_pool::{RawConstantPool, RawEntry},
         },
         constant_pool::pool_index,
         errors::ParseErrorKind,
@@ -21,7 +21,7 @@ fn object_verification_types_validate_indices_and_resolve_arrays() {
         RawEntry::Long(0.into()),
     ]);
     let mut ctx = ResolutionContext {
-        constant_pool: resolve(pool).unwrap(),
+        constant_pool: pool.resolve().unwrap(),
         class_version: Version::LATEST,
     };
     for cpool_index in [0_u16, 1, 3, 4, 5] {

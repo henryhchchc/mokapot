@@ -128,7 +128,7 @@ mod tests {
         class_file::{
             Decode,
             attribute::AttributeInfo,
-            constant_pool::{RawConstantPool, RawEntry, resolve},
+            constant_pool::{RawConstantPool, RawEntry},
         },
         errors::ParseErrorKind,
     };
@@ -146,7 +146,7 @@ mod tests {
         let name = pool_index(1);
         let descriptor = pool_index(2);
         let attribute_name_index = 3_u16;
-        let mut constant_pool = resolve(pool).unwrap();
+        let mut constant_pool = pool.resolve().unwrap();
         constant_pool.intern_method_descriptor(descriptor)?;
         let mut ctx = ResolutionContext {
             constant_pool,

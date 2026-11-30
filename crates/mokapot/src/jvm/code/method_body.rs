@@ -11,10 +11,11 @@ use super::{Instruction, InstructionData, InstructionList, ProgramCounter};
 use crate::{
     intrinsics::see_jvm_spec,
     jvm::{
-        Class, DebugList, JavaStr,
+        Class, ConstantPool, DebugList, JavaStr,
         annotation::{AnnotationsData, TypeAnnotationData, TypeAnnotations},
         attribute::{Attribute, AttributeData},
         constant_pool::{ClassId, FieldTypeId, ReferenceTypeId, Utf8Id},
+        errors::ParseError,
         view::define_view_list,
     },
     types::{field_type::FieldType, reference_type::ReferenceType},
@@ -413,11 +414,48 @@ pub(crate) struct LocalVariableTableData {
 }
 
 impl LocalVariableTableData {
-    pub(crate) fn entry_data_mut(
+    pub(crate) fn get(&self, id: &LocalVariableId) -> Option<&LocalVariableTableEntryData> {
+        self.entries.get(id)
+    }
+
+    pub(crate) fn merge_type(
         &mut self,
         key: LocalVariableId,
-    ) -> &mut LocalVariableTableEntryData {
-        self.entries.entry(key).or_default()
+        name: Utf8Id,
+        field_type: FieldTypeId,
+        pool: &ConstantPool,
+    ) -> Result<(), ParseError> {
+        let entry = self.entry_with_name(key, name, pool)?;
+        entry.var_type = Some(field_type);
+        Ok(())
+    }
+
+    pub(crate) fn merge_signature(
+        &mut self,
+        key: LocalVariableId,
+        name: Utf8Id,
+        signature: Utf8Id,
+        pool: &ConstantPool,
+    ) -> Result<(), ParseError> {
+        let entry = self.entry_with_name(key, name, pool)?;
+        entry.signature = Some(signature);
+        Ok(())
+    }
+
+    fn entry_with_name(
+        &mut self,
+        key: LocalVariableId,
+        name: Utf8Id,
+        pool: &ConstantPool,
+    ) -> Result<&mut LocalVariableTableEntryData, ParseError> {
+        let entry = self.entries.entry(key).or_default();
+        if let Some(existing_name) = entry.name
+            && pool.utf8(existing_name) != pool.utf8(name)
+        {
+            return Err(ParseError::malform("Name of local variable does not match"));
+        }
+        entry.name = Some(name);
+        Ok(entry)
     }
 }
 
@@ -450,13 +488,10 @@ impl<'class> LocalVariableTable<'class> {
     /// Returns the information for a local variable.
     #[must_use]
     pub fn get(self, id: &LocalVariableId) -> Option<LocalVariableTableEntry<'class>> {
-        self.data
-            .entries
-            .get(id)
-            .map(|data| LocalVariableTableEntry {
-                class: self.class,
-                data,
-            })
+        self.data.get(id).map(|data| LocalVariableTableEntry {
+            class: self.class,
+            data,
+        })
     }
 
     /// Returns the number of local variables.

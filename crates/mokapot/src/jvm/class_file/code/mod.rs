@@ -106,13 +106,13 @@ impl Resolve for Code<'_> {
                 match Attribute::LocalVariableTable(it) => {
                     let table = local_variable_table.get_or_insert(LocalVariableTableData::default());
                     for LocalVariableDescriptorEntry { id, name, field_type } in it {
-                        local_variable::merge_type(table, id, name, field_type, &ctx.constant_pool)?;
+                        table.merge_type(id, name, field_type, &ctx.constant_pool)?;
                     }
                 },
                 match Attribute::LocalVariableTypeTable(it) => {
                     let table = local_variable_table.get_or_insert(LocalVariableTableData::default());
                     for LocalVariableSignatureEntry { id, name, signature } in it {
-                        local_variable::merge_signature(table, id, name, signature, &ctx.constant_pool)?;
+                        table.merge_signature(id, name, signature, &ctx.constant_pool)?;
                     }
                 },
                 else let other_attributes
@@ -140,11 +140,11 @@ impl Resolve for Code<'_> {
 mod tests {
     use super::*;
     use crate::jvm::class::Version;
-    use crate::jvm::class_file::constant_pool::{RawConstantPool, resolve};
+    use crate::jvm::class_file::constant_pool::RawConstantPool;
 
     fn context() -> ResolutionContext {
         ResolutionContext {
-            constant_pool: resolve(RawConstantPool::from_entries([])).unwrap(),
+            constant_pool: RawConstantPool::from_entries([]).resolve().unwrap(),
             class_version: Version::LATEST,
         }
     }
@@ -155,7 +155,7 @@ mod tests {
 
         let pool = RawConstantPool::from_entries([RawEntry::Utf8(b"LineNumberTable")]);
         let mut context = ResolutionContext {
-            constant_pool: resolve(pool).unwrap(),
+            constant_pool: pool.resolve().unwrap(),
             class_version: Version::LATEST,
         };
         let first = [0, 1, 0, 0, 0, 6, 0, 1, 0, 0, 0, 10];
@@ -252,7 +252,7 @@ mod tests {
                 },
             ]);
             let mut ctx = ResolutionContext {
-                constant_pool: resolve(pool).unwrap(),
+                constant_pool: pool.resolve().unwrap(),
                 class_version: Version::LATEST,
             };
             let entry = raw::ExceptionTableEntry {

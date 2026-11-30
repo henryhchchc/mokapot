@@ -13,7 +13,7 @@ pub use method_body::{
     VerificationTypes,
 };
 pub(crate) use method_body::{
-    ExceptionTableEntryData, InstructionStorage, LocalVariableTableData,
-    LocalVariableTableEntryData, MethodBodyData, StackMapFrameData, VerificationTypeData,
+    ExceptionTableEntryData, InstructionStorage, LocalVariableTableData, MethodBodyData,
+    StackMapFrameData, VerificationTypeData,
 };
 pub use pc::{InvalidOffset, ProgramCounter};

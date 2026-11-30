@@ -4,7 +4,7 @@ use std::num::NonZeroU16;
 
 mod decode;
 mod resolve;
-pub(super) use resolve::{ConstantPoolBuilder, resolve};
+pub(super) use resolve::ConstantPoolBuilder;
 
 use crate::jvm::constant_pool::storage::{PoolStorage, Slot};
 use crate::{
@@ -54,10 +54,6 @@ impl<'a> RawConstantPool<'a> {
     #[must_use]
     pub const fn count(&self) -> u16 {
         self.inner.count()
-    }
-
-    pub(super) fn into_slots(self) -> Box<[Slot<RawEntry<'a>>]> {
-        self.inner.into_slots()
     }
 }
 

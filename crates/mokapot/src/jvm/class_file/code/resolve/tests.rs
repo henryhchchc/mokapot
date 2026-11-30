@@ -1,8 +1,6 @@
 use super::*;
 use crate::ir::test::prelude::assert_matches;
-use crate::jvm::class_file::constant_pool::{
-    ConstantPoolBuilder, RawConstantPool, RawEntry, resolve,
-};
+use crate::jvm::class_file::constant_pool::{ConstantPoolBuilder, RawConstantPool, RawEntry};
 use crate::jvm::constant_pool::pool_index;
 use crate::jvm::{Class, code::Instruction, errors::ParseErrorKind, references::MethodReference};
 
@@ -28,7 +26,7 @@ fn tableswitch_resolves_backward_default_and_inclusive_range() {
 }
 
 fn empty_pool() -> ConstantPoolBuilder {
-    resolve(RawConstantPool::from_entries([])).unwrap()
+    RawConstantPool::from_entries([]).resolve().unwrap()
 }
 
 fn interface_method_pool(is_interface: bool) -> ConstantPoolBuilder {
@@ -56,7 +54,7 @@ fn interface_method_pool(is_interface: bool) -> ConstantPoolBuilder {
         },
         entry,
     ]);
-    resolve(raw).unwrap()
+    raw.resolve().unwrap()
 }
 
 #[test]
@@ -124,12 +122,13 @@ fn multianewarray_validates_dimensions() {
         ("[[I", 2, Ok(())),
         ("[[I", 1, Ok(())),
     ] {
-        let mut pool = resolve(RawConstantPool::from_entries([
+        let mut pool = RawConstantPool::from_entries([
             RawEntry::Utf8(descriptor.as_bytes()),
             RawEntry::Class {
                 name: pool_index(1),
             },
-        ]))
+        ])
+        .resolve()
         .unwrap();
         let bytes = [0, 0xc5, 0, 2, count];
         let result = RawInstruction::iter_from_bytes(&bytes)

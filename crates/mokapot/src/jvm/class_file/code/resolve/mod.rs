@@ -376,7 +376,7 @@ impl InstructionData {
             MonitorExit => Self::MonitorExit,
 
             // Extended
-            Wide(raw_wide) => Self::Wide(lift_wide_instruction(raw_wide)),
+            Wide(raw_wide) => Self::Wide(raw_wide.into()),
             MultiANewArray(array_ty, dimensions) => {
                 let type_ref = constant_pool.reference_type_id(array_ty)?;
                 let invalid_dimensions = || {
@@ -411,22 +411,24 @@ impl InstructionData {
     }
 }
 
-fn lift_wide_instruction(raw_wide: RawWideInstruction) -> WideInstruction {
-    match raw_wide {
-        RawWideInstruction::ILoad { index } => WideInstruction::ILoad(index),
-        RawWideInstruction::LLoad { index } => WideInstruction::LLoad(index),
-        RawWideInstruction::FLoad { index } => WideInstruction::FLoad(index),
-        RawWideInstruction::DLoad { index } => WideInstruction::DLoad(index),
-        RawWideInstruction::ALoad { index } => WideInstruction::ALoad(index),
-        RawWideInstruction::IStore { index } => WideInstruction::IStore(index),
-        RawWideInstruction::LStore { index } => WideInstruction::LStore(index),
-        RawWideInstruction::FStore { index } => WideInstruction::FStore(index),
-        RawWideInstruction::DStore { index } => WideInstruction::DStore(index),
-        RawWideInstruction::AStore { index } => WideInstruction::AStore(index),
-        RawWideInstruction::IInc { index, increment } => {
-            WideInstruction::IInc(index, i32::from(increment))
+impl From<RawWideInstruction> for WideInstruction {
+    fn from(raw_wide: RawWideInstruction) -> Self {
+        match raw_wide {
+            RawWideInstruction::ILoad { index } => Self::ILoad(index),
+            RawWideInstruction::LLoad { index } => Self::LLoad(index),
+            RawWideInstruction::FLoad { index } => Self::FLoad(index),
+            RawWideInstruction::DLoad { index } => Self::DLoad(index),
+            RawWideInstruction::ALoad { index } => Self::ALoad(index),
+            RawWideInstruction::IStore { index } => Self::IStore(index),
+            RawWideInstruction::LStore { index } => Self::LStore(index),
+            RawWideInstruction::FStore { index } => Self::FStore(index),
+            RawWideInstruction::DStore { index } => Self::DStore(index),
+            RawWideInstruction::AStore { index } => Self::AStore(index),
+            RawWideInstruction::IInc { index, increment } => {
+                Self::IInc(index, i32::from(increment))
+            }
+            RawWideInstruction::Ret { index } => Self::Ret(index),
         }
-        RawWideInstruction::Ret { index } => WideInstruction::Ret(index),
     }
 }
 

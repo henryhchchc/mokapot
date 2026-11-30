@@ -122,7 +122,7 @@ impl Class {
         let version = Version::from_versions(major_version, minor_version)?;
         let access_flags =
             parse_flags::<class::AccessFlags>(access_flags, "Invalid class access flags")?;
-        let constant_pool = super::constant_pool::resolve(constant_pool)?;
+        let constant_pool = constant_pool.resolve()?;
         let class_id = constant_pool.class_id(this_class)?;
         let class_name = constant_pool.class_name(class_id);
         let super_class = match super_class {

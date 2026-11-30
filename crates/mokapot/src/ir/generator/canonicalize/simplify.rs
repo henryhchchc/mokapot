@@ -3,22 +3,7 @@ use std::collections::{HashMap, HashSet};
 use super::{InputsByParameter, Substitutions, tarjan::Tarjan};
 use crate::{intrinsics::Worklist, ir::ValueId};
 
-/// Finds the final replacements for trivial block parameters.
-pub(super) fn substitutions_for(inputs: InputsByParameter) -> Substitutions {
-    let mut solver = ParameterSolver::new(inputs);
-    solver.eliminate_acyclic();
-    solver.eliminate_components();
-
-    let mut substitutions = solver.substitutions;
-    let eliminated = substitutions.keys().copied().collect::<Vec<_>>();
-    for value in eliminated {
-        let replacement = canonical(value, &mut substitutions);
-        substitutions.insert(value, replacement);
-    }
-    substitutions
-}
-
-struct ParameterSolver {
+pub(super) struct ParameterSolver {
     inputs: InputsByParameter,
     substitutions: Substitutions,
     dependents: HashMap<ValueId, HashSet<ValueId>>,
@@ -26,7 +11,7 @@ struct ParameterSolver {
 }
 
 impl ParameterSolver {
-    fn new(inputs: InputsByParameter) -> Self {
+    pub(super) fn new(inputs: InputsByParameter) -> Self {
         let mut dependents: HashMap<ValueId, HashSet<ValueId>> = HashMap::new();
         for (&parameter, arguments) in &inputs {
             for &argument in arguments {
@@ -45,6 +30,19 @@ impl ParameterSolver {
             dependents,
             worklist,
         }
+    }
+
+    /// Finds the final replacements for trivial block parameters.
+    pub(super) fn solve(mut self) -> Substitutions {
+        self.eliminate_acyclic();
+        self.eliminate_components();
+
+        let eliminated = self.substitutions.keys().copied().collect::<Vec<_>>();
+        for value in eliminated {
+            let replacement = canonical(value, &mut self.substitutions);
+            self.substitutions.insert(value, replacement);
+        }
+        self.substitutions
     }
 
     fn eliminate_acyclic(&mut self) {
@@ -156,7 +154,7 @@ mod tests {
             .map(|pair| (pair[1], vec![pair[0]]))
             .collect();
 
-        let substitutions = substitutions_for(inputs);
+        let substitutions = ParameterSolver::new(inputs).solve();
         assert_eq!(substitutions.len(), LENGTH);
         assert!(substitutions.values().all(|&value| value == source));
     }
@@ -170,7 +168,7 @@ mod tests {
             (dependent, vec![second, source]),
         ]);
 
-        let substitutions = substitutions_for(inputs);
+        let substitutions = ParameterSolver::new(inputs).solve();
         assert_eq!(substitutions[&first], source);
         assert_eq!(substitutions[&second], source);
         assert_eq!(substitutions[&dependent], source);
@@ -185,7 +183,7 @@ mod tests {
             (dependent, vec![first, second]),
         ]);
 
-        let substitutions = substitutions_for(inputs);
+        let substitutions = ParameterSolver::new(inputs).solve();
         assert_eq!(substitutions.len(), 3);
         assert!(substitutions.values().all(|&value| value == source));
     }
@@ -198,6 +196,6 @@ mod tests {
     #[should_panic]
     fn rejects_a_closed_parameter_cycle() {
         let [a, b] = ids(0);
-        substitutions_for(HashMap::from([(a, vec![b]), (b, vec![a])]));
+        ParameterSolver::new(HashMap::from([(a, vec![b]), (b, vec![a])])).solve();
     }
 }

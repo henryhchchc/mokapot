@@ -5,7 +5,7 @@ use crate::jvm::{
     Class,
     annotation::{Annotation, ElementValue, TypeAnnotation},
     class::Version,
-    class_file::constant_pool::{ConstantPoolBuilder, RawConstantPool, RawEntry, resolve},
+    class_file::constant_pool::{ConstantPoolBuilder, RawConstantPool, RawEntry},
     errors::ParseErrorKind,
 };
 
@@ -25,7 +25,7 @@ fn context() -> ResolutionContext {
         },
     ]);
     ResolutionContext {
-        constant_pool: resolve(pool).unwrap(),
+        constant_pool: pool.resolve().unwrap(),
         class_version: Version::LATEST,
     }
 }
