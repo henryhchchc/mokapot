@@ -55,22 +55,19 @@ where
 }
 
 fn heuristic_expand(
-    cover: &[IndexedCube],
+    reference: &[IndexedCube],
     budget: SolvingBudget,
     stats: &mut HeuristicStats,
 ) -> Vec<IndexedCube> {
-    let reference = absorb_indexed(cover.to_vec());
     let mut memo = HashMap::new();
     let mut expanded = Vec::with_capacity(reference.len());
 
     for (cube_index, cube) in reference.iter().enumerate() {
         let mut candidate = cube.clone();
-        let specified_indices = candidate.specified_indices().collect::<Vec<_>>();
-
-        for index in specified_indices {
+        for index in cube.specified_indices() {
             let generalized = candidate.generalize(index);
             let Some(is_covered) =
-                indexed_cover_covers_cube(&reference, None, &generalized, &mut memo, budget, stats)
+                indexed_cover_covers_cube(reference, None, &generalized, &mut memo, budget, stats)
             else {
                 expanded.push(candidate);
                 expanded.extend(reference.iter().skip(cube_index + 1).cloned());
@@ -93,34 +90,26 @@ fn heuristic_expand(
 }
 
 fn heuristic_irredundant(
-    cover: Vec<IndexedCube>,
+    mut cover: Vec<IndexedCube>,
     budget: SolvingBudget,
     stats: &mut HeuristicStats,
 ) -> Vec<IndexedCube> {
-    let cover = absorb_indexed(cover);
-    let mut irredundant = Vec::with_capacity(cover.len());
-
-    for (cube_index, cube) in cover.iter().enumerate() {
+    // Each deletion changes the cover used to prove the next cube redundant.
+    let mut index = 0;
+    while index < cover.len() && stats.cover_checks < budget.cover_checks {
         let mut memo = HashMap::new();
-
         let Some(is_covered) =
-            indexed_cover_covers_cube(&cover, Some(cube_index), cube, &mut memo, budget, stats)
+            indexed_cover_covers_cube(&cover, Some(index), &cover[index], &mut memo, budget, stats)
         else {
-            irredundant.extend(cover.iter().skip(cube_index).cloned());
-            return absorb_indexed(irredundant);
-        };
-
-        if !is_covered {
-            irredundant.push(cube.clone());
-        }
-
-        if stats.cover_checks >= budget.cover_checks {
-            irredundant.extend(cover.iter().skip(cube_index + 1).cloned());
             break;
+        };
+        if is_covered {
+            cover.remove(index);
+        } else {
+            index += 1;
         }
     }
-
-    absorb_indexed(irredundant)
+    cover
 }
 
 fn indexed_cover_covers_cube(

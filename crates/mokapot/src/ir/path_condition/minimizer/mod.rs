@@ -187,6 +187,37 @@ mod tests {
     }
 
     #[test]
+    fn heuristic_minimization_preserves_cover_with_mutually_redundant_cubes() {
+        let cubes: HashSet<_> = [(0, 1), (0, 2), (1, 0), (1, 2), (2, 0), (2, 1)]
+            .into_iter()
+            .filter_map(|(positive, negative)| {
+                let branch_guard = [
+                        BooleanVariable::Positive(positive),
+                        BooleanVariable::Negative(negative),
+                    ]
+                    .into_iter()
+                    .collect();
+                Cube::from_branch_guard( branch_guard )
+            })
+            .collect();
+        let budget = SolvingBudget {
+            on_set_size: 0,
+            heuristic_rounds: 1,
+            cover_checks: 128,
+        };
+        let minimized = BoundedMinimizer::new(budget).minimize(cubes.clone());
+
+        assert!(minimized.len() < cubes.len());
+        for bits in 0..(1 << 3) {
+            assert_eq!(
+                holds(&minimized, bits),
+                holds(&cubes, bits),
+                "input {bits:03b}"
+            );
+        }
+    }
+
+    #[test]
     fn deferred_generalization_still_absorbs_subsumed_cubes() {
         let a = BooleanVariable::Positive(1_u8);
         let b = BooleanVariable::Positive(2_u8);
