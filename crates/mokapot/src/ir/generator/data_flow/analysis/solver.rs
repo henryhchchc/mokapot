@@ -24,12 +24,15 @@ impl<'method, 'cfg> DataflowSolver<'method, 'cfg> {
     pub(crate) fn new(cfg: &'cfg Cfg<'method>) -> Result<Self, Error> {
         let (values, initial_frame) = ValueContext::for_cfg(cfg)?;
         let interpreter = BlockInterpreter::new(cfg);
-        let entry = interpreter.entry_block();
-        let entry_state = BlockState::new(FrameSource::Entry, initial_frame);
+        let mut blocks = HashMap::with_capacity(cfg.block_count());
+        blocks.insert(
+            interpreter.entry_block(),
+            BlockState::new(FrameSource::Entry, initial_frame),
+        );
         Ok(Self {
             interpreter,
             values,
-            blocks: HashMap::from([(entry, entry_state)]),
+            blocks,
         })
     }
 

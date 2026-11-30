@@ -108,7 +108,14 @@ pub(super) fn resolve<'class>(
         .iter()
         .map(|(&id, block)| (id, block.parameters.keys().copied().collect()))
         .collect::<HashMap<_, _>>();
-    let mut source_map = SourceMap::new();
+    let origins = blocks
+        .values()
+        .map(|solution| {
+            solution.block.operations.len()
+                + usize::from(solution.block.terminator_source.is_some())
+        })
+        .sum();
+    let mut source_map = SourceMap::with_capacity(origins);
     let blocks = blocks
         .into_iter()
         .map(|(id, block)| (id, block.resolve(id, &target_parameters, &mut source_map)))
