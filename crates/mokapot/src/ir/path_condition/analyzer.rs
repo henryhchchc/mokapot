@@ -4,7 +4,7 @@ use super::{BlockId, BranchGuard, MokaIRMethod, PathCondition, Predicate, Solvin
 use crate::{
     analysis::fixed_point::{DataflowProblem, JoinSemiLattice},
     ir::{
-        ControlTransfer, Operation, ValueId,
+        ControlTransfer, Operation, Successor, ValueId,
         expression::{BooleanVariable, Expression, PathValue},
     },
     jvm::ConstantVal,
@@ -23,9 +23,8 @@ impl<'method, 'class> PathConditionProblem<'method, 'class> {
     #[must_use]
     pub(super) fn new(method: &'method MokaIRMethod<'class>, budget: SolvingBudget) -> Self {
         let constants = method
-            .blocks
-            .values()
-            .flat_map(|block| &block.operations)
+            .blocks()
+            .flat_map(|(_, block)| &block.operations)
             .filter_map(|operation| match operation {
                 Operation::Definition(value, Expression::Const(constant)) => {
                     Some((*value, *constant))
@@ -46,37 +45,34 @@ impl<'method, 'class> PathConditionProblem<'method, 'class> {
     ) -> Option<BranchGuard<Predicate<'class>>> {
         let mut literals = Vec::new();
         for literal in guard.literals() {
-            let (predicate, positive) = match literal {
-                BooleanVariable::Positive(predicate) => (predicate, true),
-                BooleanVariable::Negative(predicate) => (predicate, false),
-            };
-            let canonical: BooleanVariable<Predicate<'class>> =
-                self.normalize_predicate(predicate).into();
-            let canonical = if positive { canonical } else { !canonical };
-            let (predicate, positive) = match &canonical {
-                BooleanVariable::Positive(predicate) => (predicate, true),
-                BooleanVariable::Negative(predicate) => (predicate, false),
-            };
-            if let Some(value) = evaluate_atom(predicate) {
-                if value != positive {
-                    return None;
+            let canonical = literal
+                .map(|predicate| self.normalize_predicate(predicate))
+                .canonicalize();
+            let value = match &canonical {
+                BooleanVariable::Positive(predicate) => evaluate_atom(predicate),
+                BooleanVariable::Negative(predicate) => {
+                    evaluate_atom(predicate).map(|value| !value)
                 }
-            } else {
-                literals.push(canonical);
+            };
+            match value {
+                Some(false) => return None,
+                Some(true) => {}
+                None => literals.push(canonical),
             }
         }
         Some(literals.into_iter().collect())
     }
 
     fn normalize_predicate(&self, predicate: &Predicate<'class>) -> Predicate<'class> {
-        let value = |value: &PathValue<'class>| match value {
-            PathValue::Variable(id) => self
-                .constants
-                .get(id)
-                .map_or_else(|| value.clone(), |constant| PathValue::Constant(*constant)),
-            PathValue::Constant(_) => value.clone(),
-        };
-        match predicate.map_values(value) {
+        let mut predicate = predicate.clone();
+        predicate.for_each_value_mut(|value| {
+            if let PathValue::Variable(id) = value
+                && let Some(&constant) = self.constants.get(id)
+            {
+                *value = PathValue::Constant(constant);
+            }
+        });
+        match predicate {
             Predicate::Equal(lhs, rhs) => normalize_equality(lhs, rhs, true),
             Predicate::NotEqual(lhs, rhs) => normalize_equality(lhs, rhs, false),
             mapped => mapped,
@@ -155,16 +151,19 @@ impl<'class> DataflowProblem for PathConditionProblem<'_, 'class> {
             .block(*location)
             .expect("a dataflow location is a block of the method");
         Ok(block.terminator.successors().filter_map(|successor| {
-            let target = successor.block_target()?;
-            let propagated = match successor.transfer() {
-                Some(ControlTransfer::Conditional(guard)) => {
+            let Successor::Block {
+                target, transfer, ..
+            } = successor
+            else {
+                return None;
+            };
+            let propagated = match transfer {
+                ControlTransfer::Conditional(guard) => {
                     fact.conjoin_branch_guard(self.normalize_guard(guard)?)
                 }
-                Some(ControlTransfer::Unconditional | ControlTransfer::Exception(_)) | None => {
-                    fact.clone()
-                }
+                ControlTransfer::Unconditional | ControlTransfer::Exception(_) => fact.clone(),
             };
-            (!propagated.is_contradiction()).then_some((target, propagated))
+            (!propagated.is_contradiction()).then_some((*target, propagated))
         }))
     }
 }
@@ -219,7 +218,7 @@ impl Eq for PathConditionFact<'_> {}
 impl PartialOrd for PathConditionFact<'_> {
     fn partial_cmp(&self, other: &Self) -> Option<cmp::Ordering> {
         debug_assert_eq!(self.budget, other.budget);
-        self.inner.cover.partial_cmp(&other.inner.cover)
+        self.inner.cover.entailment_cmp(&other.inner.cover)
     }
 }
 

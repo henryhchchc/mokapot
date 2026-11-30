@@ -7,13 +7,13 @@ use super::{
     analysis::{BlockSolution, DataflowSolver, FrameSource},
 };
 use crate::{
-    ir::{BlockId, generator::control_flow},
+    ir::{BlockId, generator::control_flow::Cfg},
     tests::TestMethod,
 };
 
 /// Asserts the frame-flow invariant of `method`'s solutions.
 fn verify_method(method: &TestMethod) {
-    let cfg = control_flow::analyze(method.as_method()).expect("the test method has a valid CFG");
+    let cfg = Cfg::build(method.as_method()).expect("the test method has a valid CFG");
     let solver = DataflowSolver::new(&cfg).expect("the test method has a valid entry frame");
     let parts = solver.solve().expect("the test method has valid dataflow");
     verify_frames(parts.entry, &parts.blocks);
@@ -44,7 +44,7 @@ mod cases {
             (13, InstructionData::IReturn),
         ];
         let method = method(body, "(I)I", vec![]);
-        let cfg = control_flow::analyze(method.as_method()).unwrap();
+        let cfg = Cfg::build(method.as_method()).unwrap();
         let ir = lift(cfg).unwrap();
         let (target, block) = ir
             .blocks()

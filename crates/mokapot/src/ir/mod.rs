@@ -19,6 +19,7 @@
 mod basic_block;
 pub mod expression;
 mod generator;
+mod id_allocation;
 mod identity;
 mod ir_method;
 mod operation;
@@ -28,67 +29,12 @@ mod terminator;
 #[cfg(test)]
 pub(crate) mod test;
 
-use crate::types::class_name::ClassName;
-
-use std::collections::HashMap;
-
 pub use basic_block::{BasicBlock, BlockKind, BlockParameter};
 pub use generator::{MokaIRBuildError, MokaIRBuildErrorKind};
 pub use identity::{BlockId, InstructionLocation, ValueId};
+pub use ir_method::{InstructionRef, MethodEntry, MokaIRMethod};
 pub use operation::Operation;
 pub use source_map::SourceMap;
 pub use terminator::{BranchGuard, ControlTransfer, Successor, Terminator};
 
-use crate::{
-    jvm::{JavaStr, method},
-    types::method_descriptor::MethodDescriptor,
-};
-
-mod id_allocation;
 use id_allocation::{IdAllocator, NumericalId};
-
-/// A completed scalar-SSA representation of the reachable part of a JVM method.
-///
-/// Blocks and values have opaque identities local to this method. Instructions
-/// are addressed by structural locations, and block terminators are the sole
-/// source of control-flow edges.
-#[derive(Debug, Clone)]
-pub struct MokaIRMethod<'class> {
-    /// The access flags of the method.
-    pub access_flags: method::AccessFlags,
-    /// The name of the method.
-    pub name: &'class JavaStr,
-    /// The descriptor of the method.
-    pub descriptor: &'class MethodDescriptor,
-    /// The class that owns the method.
-    pub owner: &'class ClassName,
-    /// The invocation of the entry block.
-    pub entry: MethodEntry,
-    /// The mapping between JVM bytecode and the IR.
-    pub source_map: SourceMap,
-    /// The value representing `this`, if this is an instance method.
-    pub this: Option<ValueId>,
-    /// The values representing the method parameters.
-    pub parameters: Vec<ValueId>,
-    blocks: HashMap<BlockId, BasicBlock<'class>>,
-}
-
-/// A borrowed IR instruction resolved from an [`InstructionLocation`].
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum InstructionRef<'ir, 'class> {
-    /// A parameter bound on block entry.
-    BlockParameter(&'ir BlockParameter),
-    /// An ordinary operation.
-    Operation(&'ir Operation<'class>),
-    /// A block terminator.
-    Terminator(&'ir Terminator<'class>),
-}
-
-/// The invocation boundary that supplies arguments to the method's entry block.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct MethodEntry {
-    /// The invoked entry block.
-    pub block: BlockId,
-    /// The values supplied to the entry block's parameters.
-    pub arguments: Vec<ValueId>,
-}

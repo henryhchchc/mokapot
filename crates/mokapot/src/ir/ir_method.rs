@@ -1,8 +1,39 @@
-use super::{BasicBlock, BlockId, InstructionLocation, InstructionRef, MokaIRMethod};
-use crate::{
-    ir::MokaIRBuildError,
-    jvm::{Method, method},
+use std::collections::HashMap;
+
+use super::{
+    BasicBlock, BlockId, BlockParameter, InstructionLocation, MokaIRBuildError, Operation,
+    SourceMap, Terminator, ValueId,
 };
+use crate::{
+    jvm::{JavaStr, Method, method},
+    types::{class_name::ClassName, method_descriptor::MethodDescriptor},
+};
+
+/// A completed scalar-SSA representation of the reachable part of a JVM method.
+///
+/// Blocks and values have opaque identities local to this method. Instructions
+/// are addressed by structural locations, and block terminators are the sole
+/// source of control-flow edges.
+#[derive(Debug, Clone)]
+pub struct MokaIRMethod<'class> {
+    /// The access flags of the method.
+    pub access_flags: method::AccessFlags,
+    /// The name of the method.
+    pub name: &'class JavaStr,
+    /// The descriptor of the method.
+    pub descriptor: &'class MethodDescriptor,
+    /// The class that owns the method.
+    pub owner: &'class ClassName,
+    /// The invocation of the entry block.
+    pub entry: MethodEntry,
+    /// The mapping between JVM bytecode and the IR.
+    pub source_map: SourceMap,
+    /// The value representing `this`, if this is an instance method.
+    pub this: Option<ValueId>,
+    /// The values representing the method parameters.
+    pub parameters: Vec<ValueId>,
+    pub(super) blocks: HashMap<BlockId, BasicBlock<'class>>,
+}
 
 impl<'class> MokaIRMethod<'class> {
     /// Builds completed `MokaIR` from a JVM method.
@@ -59,6 +90,26 @@ impl<'class> MokaIRMethod<'class> {
             }
         })
     }
+}
+
+/// A borrowed IR instruction resolved from an [`InstructionLocation`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum InstructionRef<'ir, 'class> {
+    /// A parameter bound on block entry.
+    BlockParameter(&'ir BlockParameter),
+    /// An ordinary operation.
+    Operation(&'ir Operation<'class>),
+    /// A block terminator.
+    Terminator(&'ir Terminator<'class>),
+}
+
+/// The invocation boundary that supplies arguments to the method's entry block.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MethodEntry {
+    /// The invoked entry block.
+    pub block: BlockId,
+    /// The values supplied to the entry block's parameters.
+    pub arguments: Vec<ValueId>,
 }
 
 #[cfg(feature = "petgraph")]

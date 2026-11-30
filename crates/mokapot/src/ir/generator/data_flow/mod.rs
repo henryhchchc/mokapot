@@ -19,5 +19,5 @@ pub(super) fn lift(cfg: Cfg<'_>) -> Result<MokaIRMethod<'_>, Error> {
     let method = cfg.method();
     let solution = analysis::DataflowSolver::new(&cfg)?.solve()?;
     drop(cfg);
-    Ok(resolve::resolve(method, solution))
+    Ok(solution.resolve(method))
 }

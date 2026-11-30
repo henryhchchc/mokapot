@@ -121,27 +121,17 @@ impl<'class, Arm> Terminator<'class, Arm> {
         self,
         mut map: impl FnMut(Arm) -> MappedArm,
     ) -> Terminator<'class, MappedArm> {
-        let Ok(term) = self.try_map_arms(|arm| Ok::<_, !>(map(arm)));
-        term
-    }
-
-    /// Maps every outgoing arm fallibly while preserving the terminator's
-    /// structure.
-    pub(super) fn try_map_arms<MappedArm, E>(
-        self,
-        mut map: impl FnMut(Arm) -> Result<MappedArm, E>,
-    ) -> Result<Terminator<'class, MappedArm>, E> {
-        Ok(match self {
+        match self {
             Self::Goto { target } => Terminator::Goto {
-                target: map(target)?,
+                target: map(target),
             },
             Self::Branch { taken, otherwise } => Terminator::Branch {
-                taken: map(taken)?,
-                otherwise: map(otherwise)?,
+                taken: map(taken),
+                otherwise: map(otherwise),
             },
             Self::Switch { cases, default } => Terminator::Switch {
-                cases: cases.into_iter().map(&mut map).collect::<Result<_, _>>()?,
-                default: map(default)?,
+                cases: cases.into_iter().map(&mut map).collect(),
+                default: map(default),
             },
             Self::Try {
                 operation,
@@ -149,27 +139,18 @@ impl<'class, Arm> Terminator<'class, Arm> {
                 exceptional,
             } => Terminator::Try {
                 operation,
-                normal: map(normal)?,
-                exceptional: exceptional
-                    .into_iter()
-                    .map(&mut map)
-                    .collect::<Result<_, _>>()?,
+                normal: map(normal),
+                exceptional: exceptional.into_iter().map(map).collect(),
             },
             Self::Return { value, exceptional } => Terminator::Return {
                 value,
-                exceptional: exceptional
-                    .into_iter()
-                    .map(&mut map)
-                    .collect::<Result<_, _>>()?,
+                exceptional: exceptional.into_iter().map(map).collect(),
             },
             Self::Throw { value, exceptional } => Terminator::Throw {
                 value,
-                exceptional: exceptional
-                    .into_iter()
-                    .map(&mut map)
-                    .collect::<Result<_, _>>()?,
+                exceptional: exceptional.into_iter().map(map).collect(),
             },
-        })
+        }
     }
 
     /// Iterates over outgoing arms in semantic order.
@@ -266,7 +247,7 @@ pub enum ControlTransfer<'class> {
 ///
 /// An empty guard represents `⊤`.
 #[derive(Debug, Clone)]
-pub struct BranchGuard<P>(pub(super) HashSet<BooleanVariable<P>>);
+pub struct BranchGuard<P>(HashSet<BooleanVariable<P>>);
 
 impl<P> PartialEq for BranchGuard<P>
 where
@@ -352,13 +333,8 @@ impl<P: Display> Display for BranchGuard<P> {
         if self.is_tautology() {
             write!(f, "⊤")
         } else {
-            let literals = self
-                .0
-                .iter()
-                .map(ToString::to_string)
-                .sorted()
-                .collect::<Vec<_>>();
-            write!(f, "{}", literals.iter().format(" && "))
+            let literals = self.0.iter().map(ToString::to_string).sorted();
+            write!(f, "{}", literals.format(" && "))
         }
     }
 }
