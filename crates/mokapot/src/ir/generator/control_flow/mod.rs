@@ -10,7 +10,7 @@ mod layout;
 
 use std::collections::HashMap;
 
-pub(super) use block_exit::{ArmKey, BlockExit, ExceptionArm, ExceptionTarget};
+pub(super) use block_exit::{BlockExit, ExceptionArm, ExceptionTarget};
 
 use super::error::Error;
 use crate::{

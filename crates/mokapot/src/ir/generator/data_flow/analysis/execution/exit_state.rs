@@ -5,7 +5,7 @@ use crate::{
     ir::{
         BlockId, ControlTransfer, Operation,
         generator::{
-            control_flow::{ArmKey, BlockExit, ExceptionArm, ExceptionTarget},
+            control_flow::{BlockExit, ExceptionArm, ExceptionTarget},
             data_flow::FrameError,
         },
     },
@@ -79,12 +79,7 @@ impl<'instruction> ExitState<'instruction> {
             lifting::lift_instruction(values, &self.instruction, self.pc, &mut self.frame)?;
         let has_exceptions = !exception_arms.is_empty();
         let exceptional = self.exception_arms(values, exception_arms)?;
-        let normal = FrameArm::block(
-            ArmKey::Continue,
-            next,
-            ControlTransfer::Unconditional,
-            self.frame,
-        );
+        let normal = FrameArm::block(next, ControlTransfer::Unconditional, self.frame);
         if !has_exceptions {
             if let Some(operation) = operation {
                 operations.push((self.pc, operation));
@@ -102,12 +97,7 @@ impl<'instruction> ExitState<'instruction> {
     /// Interprets a goto, which carries the frame unchanged.
     fn terminate_goto(self, target: BlockId) -> FrameTerminator<'instruction> {
         FrameTerminator::Goto {
-            target: FrameArm::block(
-                ArmKey::Unconditional,
-                target,
-                ControlTransfer::Unconditional,
-                self.frame,
-            ),
+            target: FrameArm::block(target, ControlTransfer::Unconditional, self.frame),
         }
     }
 
@@ -119,9 +109,8 @@ impl<'instruction> ExitState<'instruction> {
     ) -> Result<FrameTerminator<'instruction>, FrameError> {
         let (taken_transfer, otherwise_transfer) =
             effects::branch_transfers(&self.instruction, &mut self.frame)?;
-        let taken = FrameArm::block(ArmKey::Taken, taken, taken_transfer, self.frame.clone());
-        let otherwise =
-            FrameArm::block(ArmKey::Otherwise, otherwise, otherwise_transfer, self.frame);
+        let taken = FrameArm::block(taken, taken_transfer, self.frame.clone());
+        let otherwise = FrameArm::block(otherwise, otherwise_transfer, self.frame);
         Ok(FrameTerminator::Branch { taken, otherwise })
     }
 
@@ -133,12 +122,7 @@ impl<'instruction> ExitState<'instruction> {
     ) -> Result<FrameTerminator<'instruction>, FrameError> {
         let selector = effects::switch_selector(&mut self.frame)?;
         if cases.is_empty() {
-            let target = FrameArm::block(
-                ArmKey::Default,
-                default,
-                ControlTransfer::Unconditional,
-                self.frame,
-            );
+            let target = FrameArm::block(default, ControlTransfer::Unconditional, self.frame);
             return Ok(FrameTerminator::Goto { target });
         }
         let default_transfer = effects::default_guard(selector, cases);
@@ -146,10 +130,10 @@ impl<'instruction> ExitState<'instruction> {
             .iter()
             .map(|&(case, target)| {
                 let transfer = effects::case_guard(selector, case);
-                FrameArm::block(ArmKey::Case(case), target, transfer, self.frame.clone())
+                FrameArm::block(target, transfer, self.frame.clone())
             })
             .collect();
-        let default = FrameArm::block(ArmKey::Default, default, default_transfer, self.frame);
+        let default = FrameArm::block(default, default_transfer, self.frame);
         Ok(FrameTerminator::Switch { cases, default })
     }
 
@@ -183,22 +167,18 @@ impl<'instruction> ExitState<'instruction> {
     ) -> Result<Vec<FrameArm<'instruction>>, FrameError> {
         exception_arms
             .iter()
-            .enumerate()
-            .map(|(index, exception_arm)| {
-                let arm = ArmKey::Exception(index);
-                match exception_arm.target {
-                    ExceptionTarget::Handler(target) => {
-                        let caught = values.caught_exception(target);
-                        let frame = self
-                            .pre_final_frame
-                            .as_ref()
-                            .expect("handler arms have a pre-final snapshot")
-                            .exception_handler_frame(caught)?;
-                        let transfer = ControlTransfer::Exception(exception_arm.catch_type);
-                        Ok(FrameArm::block(arm, target, transfer, frame))
-                    }
-                    ExceptionTarget::Unwind => Ok(FrameArm::Unwind { arm }),
+            .map(|exception_arm| match exception_arm.target {
+                ExceptionTarget::Handler(target) => {
+                    let caught = values.caught_exception(target);
+                    let frame = self
+                        .pre_final_frame
+                        .as_ref()
+                        .expect("handler arms have a pre-final snapshot")
+                        .exception_handler_frame(caught)?;
+                    let transfer = ControlTransfer::Exception(exception_arm.catch_type);
+                    Ok(FrameArm::block(target, transfer, frame))
                 }
+                ExceptionTarget::Unwind => Ok(FrameArm::Unwind),
             })
             .collect()
     }
