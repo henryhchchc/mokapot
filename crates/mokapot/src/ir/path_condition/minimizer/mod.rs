@@ -192,12 +192,12 @@ mod tests {
             .into_iter()
             .filter_map(|(positive, negative)| {
                 let branch_guard = [
-                        BooleanVariable::Positive(positive),
-                        BooleanVariable::Negative(negative),
-                    ]
-                    .into_iter()
-                    .collect();
-                Cube::from_branch_guard( branch_guard )
+                    BooleanVariable::Positive(positive),
+                    BooleanVariable::Negative(negative),
+                ]
+                .into_iter()
+                .collect();
+                Cube::from_branch_guard(branch_guard)
             })
             .collect();
         let budget = SolvingBudget {
