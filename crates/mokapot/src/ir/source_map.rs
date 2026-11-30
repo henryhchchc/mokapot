@@ -41,10 +41,15 @@ impl SourceMap {
 }
 
 impl SourceMap {
+    #[cfg(test)]
     pub(super) fn new() -> Self {
+        Self::with_capacity(0)
+    }
+
+    pub(super) fn with_capacity(origins: usize) -> Self {
         Self {
-            by_pc: HashMap::new(),
-            by_location: HashMap::new(),
+            by_pc: HashMap::with_capacity(origins),
+            by_location: HashMap::with_capacity(origins),
         }
     }
 

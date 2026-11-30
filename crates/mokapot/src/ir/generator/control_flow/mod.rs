@@ -49,6 +49,10 @@ impl<'method> Cfg<'method> {
         self.entry
     }
 
+    pub fn block_count(&self) -> usize {
+        self.blocks.len()
+    }
+
     /// # Panics
     ///
     /// Panics unless `id` was allocated by this graph.
