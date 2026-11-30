@@ -2,58 +2,59 @@
 
 use std::collections::HashMap;
 
-use super::SimplifiedParameters;
+use super::Substitutions;
 use crate::ir::{
     BasicBlock, BlockId, BlockKind, MethodEntry, Successor, ValueId, generator::remap::RemapValues,
 };
 
-impl SimplifiedParameters {
-    /// Rewrites `entry` and `blocks` to canonical SSA.
-    pub(super) fn apply(&self, entry: &mut MethodEntry, blocks: &mut HashMap<BlockId, BasicBlock>) {
-        let kept_indices = blocks
-            .iter_mut()
-            .map(|(&id, block)| {
-                let positions = std::mem::take(&mut block.parameters)
-                    .into_iter()
-                    .enumerate()
-                    .filter(|(_, parameter)| self.retained.contains(&parameter.value))
-                    .collect::<Vec<_>>();
-                block.parameters = positions.iter().map(|(_, parameter)| *parameter).collect();
-                (id, positions.into_iter().map(|(index, _)| index).collect())
-            })
-            .collect::<HashMap<BlockId, Vec<usize>>>();
+/// Drops eliminated parameters and rewrites uses to their canonical values.
+pub(super) fn apply_substitutions(
+    substitutions: &Substitutions,
+    entry: &mut MethodEntry,
+    blocks: &mut HashMap<BlockId, BasicBlock>,
+) {
+    let removed_indices: HashMap<_, _> = blocks
+        .iter_mut()
+        .filter_map(|(&id, block)| {
+            let mut removed = Vec::new();
+            let mut index = 0;
+            block.parameters.retain(|parameter| {
+                let eliminate = substitutions.contains_key(&parameter.value);
+                if eliminate {
+                    removed.push(index);
+                }
+                index += 1;
+                !eliminate
+            });
+            (!removed.is_empty()).then_some((id, removed))
+        })
+        .collect();
+    let canonical = |value| substitutions.get(&value).copied().unwrap_or(value);
 
-        entry.arguments = kept_indices[&entry.block]
-            .iter()
-            .map(|&index| self.lookup(entry.arguments[index]))
-            .collect();
-
-        for block in blocks.values_mut() {
-            rewrite_block(block, &kept_indices, &|it| self.lookup(it));
-        }
-    }
-
-    fn lookup(&self, value: ValueId) -> ValueId {
-        self.substitutions.get(&value).copied().unwrap_or(value)
+    rewrite_arguments(
+        &mut entry.arguments,
+        entry.block,
+        &removed_indices,
+        &canonical,
+    );
+    for block in blocks.values_mut() {
+        rewrite_block(block, &removed_indices, &canonical);
     }
 }
 
 fn rewrite_block(
     block: &mut BasicBlock,
-    kept_indices: &HashMap<BlockId, Vec<usize>>,
+    removed_indices: &HashMap<BlockId, Vec<usize>>,
     canonical: &impl Fn(ValueId) -> ValueId,
 ) {
     let BasicBlock {
         kind,
-        parameters,
+        parameters: _,
         operations,
         terminator,
     } = block;
     if let BlockKind::LandingPad { exception } = kind {
         *exception = canonical(*exception);
-    }
-    for parameter in parameters {
-        parameter.value = canonical(parameter.value);
     }
     for operation in operations {
         rewrite_ops(operation, canonical);
@@ -67,12 +68,32 @@ fn rewrite_block(
             ..
         } = edge
         {
-            *arguments = kept_indices[target]
-                .iter()
-                .map(|&index| canonical(arguments[index]))
-                .collect();
+            rewrite_arguments(arguments, *target, removed_indices, canonical);
             rewrite_ops(transfer, canonical);
         }
+    }
+}
+
+fn rewrite_arguments(
+    arguments: &mut Vec<ValueId>,
+    target: BlockId,
+    removed_indices: &HashMap<BlockId, Vec<usize>>,
+    canonical: &impl Fn(ValueId) -> ValueId,
+) {
+    if arguments.is_empty() {
+        return;
+    }
+    if let Some(removed) = removed_indices.get(&target) {
+        let mut removed = removed.iter().copied().peekable();
+        let mut index = 0;
+        arguments.retain(|_| {
+            let keep = removed.next_if_eq(&index).is_none();
+            index += 1;
+            keep
+        });
+    }
+    for argument in arguments {
+        *argument = canonical(*argument);
     }
 }
 
@@ -82,8 +103,6 @@ fn rewrite_ops<T: RemapValues>(value: &mut T, canonical: &impl Fn(ValueId) -> Va
 
 #[cfg(test)]
 mod tests {
-    use std::collections::HashSet;
-
     use super::*;
     use crate::ir::{expression::MathOperation, test::prelude::*};
 
@@ -97,12 +116,8 @@ mod tests {
             code(b1, goto(b0, [back_edge, dead_arg])),
         ]);
         let mut entry = method_entry(b0, [kept_arg, dead_arg]);
-        let simplified = SimplifiedParameters {
-            substitutions: HashMap::from([(dead, dead_arg)]),
-            retained: HashSet::from([kept]),
-        };
-
-        simplified.apply(&mut entry, &mut blocks);
+        let substitutions = HashMap::from([(dead, dead_arg)]);
+        apply_substitutions(&substitutions, &mut entry, &mut blocks);
 
         let expected = HashMap::from([
             bb(b0, [kept], &ops, ret(dead_arg)),

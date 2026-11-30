@@ -4,13 +4,14 @@ mod apply;
 mod simplify;
 mod tarjan;
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 
 use itertools::Itertools;
 
-use crate::ir::{BasicBlock, BlockId, MethodEntry, ValueId};
+use crate::ir::{BasicBlock, BlockId, MethodEntry, Successor, ValueId};
 
 type Substitutions = HashMap<ValueId, ValueId>;
+type InputsByParameter = HashMap<ValueId, Vec<ValueId>>;
 
 /// Simplifies provisional block parameters and rewrites `entry` and `blocks` to canonical SSA.
 pub(super) fn canonicalize_values(
@@ -21,52 +22,25 @@ pub(super) fn canonicalize_values(
         return;
     }
 
-    let mut arguments = {
-        let entry_arguments = blocks[&entry.block]
-            .parameters
-            .iter()
-            .zip(&entry.arguments)
-            .map(|(parameter, argument)| (parameter.value, *argument));
-
-        let edge_arguments = blocks
-            .values()
-            .flat_map(|bb| bb.terminator.arms())
-            .filter_map(|it| it.block_target().map(|target| (it, target)))
-            .flat_map(|(edge, target)| blocks[&target].parameters.iter().zip(edge.arguments()))
-            .map(|(parameter, argument)| (parameter.value, *argument));
-        entry_arguments.chain(edge_arguments).into_group_map()
-    };
-    let inputs = blocks
+    let entry_arguments = blocks[&entry.block].parameters.iter().zip(&entry.arguments);
+    let edge_arguments = blocks
         .values()
-        .flat_map(|it| &it.parameters)
-        .map(|parameter| {
-            let candidate = ParameterInputs {
-                arguments: arguments
-                    .remove(&parameter.value)
-                    .expect("every block parameter takes an incoming argument"),
-            };
-            (parameter.value, candidate)
+        .flat_map(|block| block.terminator.arms())
+        .filter_map(|edge| match edge {
+            Successor::Block {
+                target, arguments, ..
+            } if !arguments.is_empty() => Some(blocks[target].parameters.iter().zip(arguments)),
+            _ => None,
         })
-        .collect();
-    let simplified = SimplifiedParameters::for_block_inputs(inputs);
-    if !simplified.substitutions.is_empty() {
-        simplified.apply(entry, blocks);
+        .flatten();
+    let inputs = entry_arguments
+        .chain(edge_arguments)
+        .map(|(parameter, &argument)| (parameter.value, argument))
+        .into_group_map();
+    let substitutions = simplify::substitutions_for(inputs);
+    if !substitutions.is_empty() {
+        apply::apply_substitutions(&substitutions, entry, blocks);
     }
-}
-
-/// The result of simplifying provisional block parameters.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub(super) struct SimplifiedParameters {
-    /// Canonical replacements for eliminated parameter results.
-    pub(super) substitutions: HashMap<ValueId, ValueId>,
-    /// Results of parameters that represent genuine choices after rewriting.
-    pub(super) retained: HashSet<ValueId>,
-}
-
-/// The arguments supplied to a block parameter by all incoming edges.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub(super) struct ParameterInputs {
-    pub(super) arguments: Vec<ValueId>,
 }
 
 #[cfg(test)]

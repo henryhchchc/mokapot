@@ -31,6 +31,7 @@ where
         }
     }
 
+    /// Returns components before any components that depend on them.
     pub fn scc(mut self) -> Vec<HashSet<N>> {
         let nodes = self.adjacency.keys().copied().collect::<Vec<_>>();
 

@@ -1,36 +1,21 @@
 use std::collections::{HashMap, HashSet};
 
-use itertools::Itertools;
-
-use super::{ParameterInputs, SimplifiedParameters, Substitutions, tarjan::Tarjan};
+use super::{InputsByParameter, Substitutions, tarjan::Tarjan};
 use crate::{intrinsics::Worklist, ir::ValueId};
 
-type InputsByParameter = HashMap<ValueId, ParameterInputs>;
+/// Finds the final replacements for trivial block parameters.
+pub(super) fn substitutions_for(inputs: InputsByParameter) -> Substitutions {
+    let mut solver = ParameterSolver::new(inputs);
+    solver.eliminate_acyclic();
+    solver.eliminate_components();
 
-impl SimplifiedParameters {
-    /// Eliminates trivial acyclic and cyclic block parameters.
-    ///
-    /// Preserves each input's caller-provided edge order. Eliminated results are
-    /// returned as fully canonical substitutions.
-    pub(super) fn for_block_inputs(inputs: InputsByParameter) -> SimplifiedParameters {
-        let mut solver = ParameterSolver::new(inputs);
-        loop {
-            solver.eliminate_acyclic();
-            if solver.inputs.is_empty() || !solver.eliminate_cyclic() {
-                break;
-            }
-        }
-
-        let eliminated = solver.substitutions.keys().copied().collect::<Vec<_>>();
-        let substitutions = eliminated
-            .into_iter()
-            .map(|value| (value, canonical(value, &mut solver.substitutions)))
-            .collect();
-        SimplifiedParameters {
-            substitutions,
-            retained: solver.inputs.into_keys().collect(),
-        }
+    let mut substitutions = solver.substitutions;
+    let eliminated = substitutions.keys().copied().collect::<Vec<_>>();
+    for value in eliminated {
+        let replacement = canonical(value, &mut substitutions);
+        substitutions.insert(value, replacement);
     }
+    substitutions
 }
 
 struct ParameterSolver {
@@ -43,9 +28,11 @@ struct ParameterSolver {
 impl ParameterSolver {
     fn new(inputs: InputsByParameter) -> Self {
         let mut dependents: HashMap<ValueId, HashSet<ValueId>> = HashMap::new();
-        for (&parameter, input) in &inputs {
-            for &argument in &input.arguments {
-                dependents.entry(argument).or_default().insert(parameter);
+        for (&parameter, arguments) in &inputs {
+            for &argument in arguments {
+                if argument != parameter && inputs.contains_key(&argument) {
+                    dependents.entry(argument).or_default().insert(parameter);
+                }
             }
         }
         let mut worklist = Worklist::default();
@@ -62,76 +49,78 @@ impl ParameterSolver {
 
     fn eliminate_acyclic(&mut self) {
         while let Some(parameter) = self.worklist.pop() {
-            let Some(input) = self.inputs.get(&parameter) else {
+            let Some(arguments) = self.inputs.get(&parameter) else {
                 continue;
             };
-            let mut external = input
-                .arguments
+            let mut external = arguments
                 .iter()
-                .map(|&value| canonical(value, &mut self.substitutions))
-                .filter(|&value| value != parameter)
-                .unique();
-            if let (Some(replacement), None) = (external.next(), external.next()) {
+                .copied()
+                .map(|value| canonical(value, &mut self.substitutions))
+                .filter(|&value| value != parameter);
+            if let Some(replacement) = external.next()
+                && external.all(|value| value == replacement)
+            {
                 self.substitute(parameter, replacement);
             }
         }
     }
 
-    fn eliminate_cyclic(&mut self) -> bool {
-        let components = strongly_connected_components(&self.inputs, &mut self.substitutions);
-        let mut collapsed = false;
-        for component in components {
+    fn eliminate_components(&mut self) {
+        // Tarjan visits dependencies first. Substitutions in other components
+        // can merge external inputs, but cannot turn them into internal inputs.
+        // Every member of a surviving cycle has an input from another member.
+        // It either has another internal input or keeps an external one, so
+        // there is no need to revisit it individually.
+        for component in strongly_connected_components(&self.inputs, &mut self.substitutions) {
             let mut external = component
                 .iter()
-                .flat_map(|value| &self.inputs[value].arguments)
+                .flat_map(|value| &self.inputs[value])
                 .map(|&value| canonical(value, &mut self.substitutions))
-                .filter(|value| !component.contains(value))
-                .unique();
-            match (external.next(), external.next()) {
-                (Some(replacement), None) => {
-                    for parameter in component {
-                        self.substitute(parameter, replacement);
-                    }
-                    collapsed = true;
-                }
-                (None, None) => panic!("reachable block parameters form a closed cycle"),
-                _ => {}
+                .filter(|value| !component.contains(value));
+            let replacement = external
+                .next()
+                .expect("reachable block parameters form a closed cycle");
+            if external.all(|value| value == replacement) {
+                self.substitutions
+                    .extend(component.into_iter().map(|member| (member, replacement)));
             }
         }
-        collapsed
     }
 
     fn substitute(&mut self, parameter: ValueId, replacement: ValueId) {
         self.inputs.remove(&parameter);
         self.substitutions.insert(parameter, replacement);
 
-        let mut affected = self.dependents.remove(&parameter).unwrap_or_default();
+        let Some(mut affected) = self.dependents.remove(&parameter) else {
+            return;
+        };
         affected.retain(|dependent| self.inputs.contains_key(dependent));
         for &dependent in &affected {
             self.worklist.schedule(dependent);
         }
         // Keep indirect users attached to the current representative. Merging
         // the smaller set into the larger bounds total movement of each user.
-        let users = self.dependents.entry(replacement).or_default();
-        if affected.len() > users.len() {
-            std::mem::swap(users, &mut affected);
+        if self.inputs.contains_key(&replacement) && !affected.is_empty() {
+            let users = self.dependents.entry(replacement).or_default();
+            if affected.len() > users.len() {
+                std::mem::swap(users, &mut affected);
+            }
+            users.extend(affected);
         }
-        users.extend(affected);
     }
 }
 
 fn canonical(value: ValueId, substitutions: &mut Substitutions) -> ValueId {
-    let mut root = value;
-    while let Some(&next) = substitutions.get(&root) {
-        debug_assert_ne!(root, next, "{root} is remapped to itself");
-        root = next;
-    }
     let mut current = value;
-    while let Some(&next) = substitutions.get(&current) {
-        substitutions.insert(current, root);
-        current = next;
+    while let Some(&parent) = substitutions.get(&current) {
+        debug_assert_ne!(current, parent, "{current} is remapped to itself");
+        let Some(&grandparent) = substitutions.get(&parent) else {
+            return parent;
+        };
+        substitutions.insert(current, grandparent);
+        current = grandparent;
     }
-    root
+    current
 }
 
 fn strongly_connected_components(
@@ -140,13 +129,11 @@ fn strongly_connected_components(
 ) -> Vec<HashSet<ValueId>> {
     let adjacency = inputs
         .iter()
-        .map(|(&value, input)| {
-            let dependencies = input
-                .arguments
+        .map(|(&value, arguments)| {
+            let dependencies = arguments
                 .iter()
                 .map(|&argument| canonical(argument, substitutions))
-                .filter(|dependency| inputs.contains_key(dependency))
-                .unique()
+                .filter(|&dependency| dependency != value && inputs.contains_key(&dependency))
                 .collect();
             (value, dependencies)
         })
@@ -159,12 +146,6 @@ mod tests {
     use super::*;
     use crate::ir::test::prelude::*;
 
-    fn input(arguments: impl IntoIterator<Item = ValueId>) -> ParameterInputs {
-        ParameterInputs {
-            arguments: arguments.into_iter().collect(),
-        }
-    }
-
     #[test]
     fn collapses_a_long_forwarding_chain() {
         const LENGTH: usize = 10_000;
@@ -172,45 +153,41 @@ mod tests {
         let source = values[0];
         let inputs = values
             .windows(2)
-            .map(|pair| (pair[1], input([pair[0]])))
+            .map(|pair| (pair[1], vec![pair[0]]))
             .collect();
 
-        let simplified = SimplifiedParameters::for_block_inputs(inputs);
-        assert!(simplified.retained.is_empty());
-        assert_eq!(simplified.substitutions.len(), LENGTH);
-        let mut values = simplified.substitutions.values();
-        assert!(values.all(|&value| value == source));
+        let substitutions = substitutions_for(inputs);
+        assert_eq!(substitutions.len(), LENGTH);
+        assert!(substitutions.values().all(|&value| value == source));
     }
 
     #[test]
     fn revisits_indirect_dependents_after_a_substitution() {
         let [source, first, second, dependent] = ids(0);
         let inputs = HashMap::from([
-            (first, input([source])),
-            (second, input([first])),
-            (dependent, input([second, source])),
+            (first, vec![source]),
+            (second, vec![first]),
+            (dependent, vec![second, source]),
         ]);
 
-        let simplified = SimplifiedParameters::for_block_inputs(inputs);
-        assert_eq!(simplified.substitutions[&first], source);
-        assert_eq!(simplified.substitutions[&second], source);
-        assert_eq!(simplified.substitutions[&dependent], source);
-        assert!(simplified.retained.is_empty());
+        let substitutions = substitutions_for(inputs);
+        assert_eq!(substitutions[&first], source);
+        assert_eq!(substitutions[&second], source);
+        assert_eq!(substitutions[&dependent], source);
     }
 
     #[test]
     fn collapses_a_cycle_and_then_its_dependent() {
         let [source, first, second, dependent] = ids(0);
         let inputs = HashMap::from([
-            (first, input([second, source])),
-            (second, input([first, source])),
-            (dependent, input([first, second])),
+            (first, vec![second, source]),
+            (second, vec![first, source]),
+            (dependent, vec![first, second]),
         ]);
 
-        let simplified = SimplifiedParameters::for_block_inputs(inputs);
-        assert!(simplified.retained.is_empty());
-        let mut values = simplified.substitutions.values();
-        assert!(values.all(|&value| value == source));
+        let substitutions = substitutions_for(inputs);
+        assert_eq!(substitutions.len(), 3);
+        assert!(substitutions.values().all(|&value| value == source));
     }
 
     #[test]
@@ -221,6 +198,6 @@ mod tests {
     #[should_panic]
     fn rejects_a_closed_parameter_cycle() {
         let [a, b] = ids(0);
-        SimplifiedParameters::for_block_inputs(HashMap::from([(a, input([b])), (b, input([a]))]));
+        substitutions_for(HashMap::from([(a, vec![b]), (b, vec![a])]));
     }
 }
