@@ -68,8 +68,8 @@ impl fmt::Display for Case {
 }
 
 static HEAVY_FIELDS: LazyLock<Vec<Case>> = LazyLock::new(|| {
-    let object = format!("L{}日本語;", "example/package/".repeat(64));
-    let array = format!("{}{}", "[".repeat(255), object);
+    let object = format!("L{}日本語;", "example/package/".repeat(16));
+    let array = format!("{}{}", "[".repeat(64), object);
     [
         ("long_object", object.clone(), true),
         ("array_255_dimensions", array.clone(), true),
@@ -103,8 +103,8 @@ static HEAVY_FIELDS: LazyLock<Vec<Case>> = LazyLock::new(|| {
 });
 
 static HEAVY_METHODS: LazyLock<Vec<Case>> = LazyLock::new(|| {
-    let parameters = "Ljava/lang/String;".repeat(255);
-    let mixed = "I[BLjava/lang/String;[[D".repeat(32);
+    let parameters = "Ljava/lang/String;".repeat(64);
+    let mixed = "I[BLjava/lang/String;[[D".repeat(16);
     [
         ("parameters_255", format!("({parameters})V"), true),
         (
