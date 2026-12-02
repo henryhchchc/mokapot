@@ -8,7 +8,6 @@ use crate::{
 };
 
 #[derive(Debug, PartialEq, Eq, Clone, Hash)]
-#[cfg_attr(test, derive(proptest_derive::Arbitrary))]
 enum LocalSlot {
     Value(FrameValue),
     Reserved,
@@ -24,15 +23,9 @@ impl LocalSlot {
         }
     }
 
-    fn merge_from_with(&mut self, other: &Self, join_values: impl FnOnce(&mut ValueId, ValueId)) {
-        use LocalSlot::{Reserved, Unavailable, Unset, Value};
-        match (self, other) {
-            (Value(lhs), Value(rhs)) if lhs.category == rhs.category => {
-                join_values(&mut lhs.value, rhs.value);
-            }
-            (Reserved, Reserved) | (Unset, Unset) | (Unavailable, _) => {}
-            // A value missing on either path is unusable, just like a category conflict.
-            (slot, _) => *slot = Unavailable,
+    fn join_shape(&mut self, other: &Self) {
+        if self != other {
+            *self = Self::Unavailable;
         }
     }
 }
@@ -133,22 +126,34 @@ impl LocalVariables {
         Ok(locals)
     }
 
-    pub(super) fn merge_from_with(
-        &mut self,
-        other: &Self,
-        mut merge_values: impl FnMut(usize, &mut ValueId, ValueId),
-    ) {
+    pub(super) fn join_shape(&mut self, other: &Self) {
         let slots = Rc::make_mut(&mut self.slots);
-        for (index, (lhs, rhs)) in slots.iter_mut().zip(other.slots.iter()).enumerate() {
-            lhs.merge_from_with(rhs, |lhs, rhs| merge_values(index, lhs, rhs));
+        for (lhs, rhs) in slots.iter_mut().zip(other.slots.iter()) {
+            lhs.join_shape(rhs);
         }
+    }
+
+    pub(super) fn shape_leq(&self, other: &Self) -> bool {
+        self.slots
+            .iter()
+            .zip(other.slots.iter())
+            .all(|(lhs, rhs)| lhs == rhs || matches!(rhs, LocalSlot::Unavailable))
+    }
+
+    pub(crate) fn values_mut(&mut self) -> impl Iterator<Item = &mut ValueId> {
+        Rc::make_mut(&mut self.slots)
+            .iter_mut()
+            .filter_map(|slot| match slot {
+                LocalSlot::Value(value) => Some(&mut value.value),
+                LocalSlot::Reserved | LocalSlot::Unset | LocalSlot::Unavailable => None,
+            })
     }
 
     pub(super) fn has_same_shape(&self, other: &Self) -> bool {
         self.slots.len() == other.slots.len()
     }
 
-    pub(super) fn slot_values(&self) -> impl Iterator<Item = Option<&ValueId>> {
+    pub(crate) fn slot_values(&self) -> impl Iterator<Item = Option<&ValueId>> {
         self.slots.iter().map(LocalSlot::value)
     }
 }
@@ -163,44 +168,24 @@ mod tests {
     };
     use std::iter::repeat_n;
 
-    use itertools::Itertools;
-
     use ValueCategory::{Category1, Category2};
     use proptest::prelude::*;
 
-    fn merge_slot(mut lhs: LocalSlot, rhs: &LocalSlot) -> LocalSlot {
-        lhs.merge_from_with(rhs, |_, _| {});
-        lhs
-    }
-
     #[test]
-    fn merging_unwritten_and_incompatible_locals_is_independent_of_order() {
+    fn missing_or_incompatible_local_becomes_unavailable() {
         let value = ValueId::from_raw(0);
-        let c1 = FrameValue {
+        let category_1 = LocalSlot::Value(FrameValue {
             value,
             category: Category1,
-        };
-        let c2 = FrameValue {
+        });
+        let category_2 = LocalSlot::Value(FrameValue {
             value,
             category: Category2,
-        };
-        let slots = [LocalSlot::Unset, LocalSlot::Value(c1), LocalSlot::Value(c2)];
-        for order in slots.iter().permutations(slots.len()) {
-            let merged = order[1..]
-                .iter()
-                .fold(order[0].clone(), |lhs, rhs| merge_slot(lhs, rhs));
-            assert_eq!(merged, LocalSlot::Unavailable);
-        }
-    }
+        });
 
-    proptest! {
-        #[test]
-        fn local_slot_merging_is_associative(
-            a in any::<LocalSlot>(), b in any::<LocalSlot>(), c in any::<LocalSlot>(),
-        ) {
-            let lhs = merge_slot(merge_slot(a.clone(), &b), &c);
-            let rhs = merge_slot(a, &merge_slot(b, &c));
-            prop_assert_eq!(lhs, rhs);
+        for mut slot in [LocalSlot::Unset, category_2] {
+            slot.join_shape(&category_1);
+            assert_eq!(slot, LocalSlot::Unavailable);
         }
     }
 

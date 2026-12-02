@@ -1,5 +1,3 @@
-use std::iter::{once, repeat_n};
-
 use ValueCategory::{Category1, Category2};
 use itertools::Itertools;
 
@@ -186,19 +184,6 @@ impl OperandStack {
                 .eq(other.values.iter().map(|value| value.category))
     }
 
-    pub(super) fn merge_from_with(
-        &mut self,
-        other: &Self,
-        mut merge_values: impl FnMut(usize, &mut ValueId, ValueId),
-    ) {
-        let mut slot = 0;
-        for (lhs, rhs) in self.values.iter_mut().zip(&other.values) {
-            slot += lhs.category.slot_count() - 1;
-            merge_values(slot, &mut lhs.value, rhs.value);
-            slot += 1;
-        }
-    }
-
     pub(super) fn single_value(&self, expected: ValueCategory) -> Result<&ValueId, FrameError> {
         let [value] = self.values.as_slice() else {
             return Err(FrameError::InvalidSlotLayout);
@@ -209,10 +194,12 @@ impl OperandStack {
         Ok(&value.value)
     }
 
-    pub(super) fn slot_values(&self) -> impl Iterator<Item = Option<&ValueId>> {
-        self.values.iter().flat_map(|it| {
-            repeat_n(None, it.category.slot_count() - 1).chain(once(Some(&it.value)))
-        })
+    pub(crate) fn values(&self) -> impl ExactSizeIterator<Item = ValueId> + '_ {
+        self.values.iter().map(|value| value.value)
+    }
+
+    pub(crate) fn values_mut(&mut self) -> impl Iterator<Item = &mut ValueId> {
+        self.values.iter_mut().map(|value| &mut value.value)
     }
 }
 

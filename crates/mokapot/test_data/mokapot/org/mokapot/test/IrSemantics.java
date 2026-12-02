@@ -11,6 +11,18 @@ public class IrSemantics {
   public static int shortMin() { return -32768; }
   public static int shortMax() { return 32767; }
 
+  public static long loopWithHandler(long total, int count, int divisor) {
+    while (count > 0) {
+      try {
+        total += 24 / divisor;
+      } catch (ArithmeticException ignored) {
+        return total;
+      }
+      count--;
+    }
+    return total;
+  }
+
   public long run(int[] values, int index, Object lock, IntUnaryOperator adjust) {
     synchronized (lock) {
       int element = values[index];

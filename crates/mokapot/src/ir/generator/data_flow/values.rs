@@ -2,12 +2,42 @@ use std::collections::HashMap;
 
 use super::{Frame, FrameError};
 use crate::{
-    ir::{BlockId, IdAllocator, ValueId, generator::control_flow::Cfg},
-    jvm::{code::ProgramCounter, method},
+    ir::{BlockId, IdAllocator, NumericalId, ValueId, generator::control_flow::Cfg},
+    jvm::method,
 };
 
+/// Supplies operands to the shared interpreter in each pass.
+pub(super) enum ValueIds<'context> {
+    Shape,
+    Ssa(&'context mut ValueContext),
+}
+
+impl ValueIds<'_> {
+    /// The single placeholder carried by all occupied frame-shape slots.
+    pub(super) fn shape_value() -> ValueId {
+        ValueId::from_raw(0)
+    }
+
+    pub(super) const fn emits_ssa(&self) -> bool {
+        matches!(self, Self::Ssa(_))
+    }
+
+    pub(super) fn definition(&mut self) -> ValueId {
+        match self {
+            Self::Shape => Self::shape_value(),
+            Self::Ssa(values) => values.fresh(),
+        }
+    }
+
+    pub(super) fn caught_exception(&mut self, block: BlockId) -> ValueId {
+        match self {
+            Self::Shape => Self::shape_value(),
+            Self::Ssa(values) => values.caught_exception(block),
+        }
+    }
+}
+
 pub(super) struct ValueContext {
-    definition_ids: HashMap<ProgramCounter, ValueId>,
     caught_exceptions: HashMap<BlockId, ValueId>,
     value_id_allocator: IdAllocator<ValueId>,
     receiver_value: Option<ValueId>,
@@ -33,7 +63,6 @@ impl ValueContext {
             &parameter_values,
         )?;
         let values = Self {
-            definition_ids: HashMap::new(),
             caught_exceptions: HashMap::new(),
             value_id_allocator,
             receiver_value,
@@ -56,12 +85,5 @@ impl ValueContext {
 
     pub(super) fn into_method_values(self) -> (Option<ValueId>, Vec<ValueId>) {
         (self.receiver_value, self.parameter_values)
-    }
-
-    pub(super) fn definition_at(&mut self, pc: ProgramCounter) -> ValueId {
-        *self
-            .definition_ids
-            .entry(pc)
-            .or_insert_with(|| self.value_id_allocator.new_id())
     }
 }

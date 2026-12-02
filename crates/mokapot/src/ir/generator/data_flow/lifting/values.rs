@@ -10,7 +10,7 @@ use crate::{
     types::{class_name::ClassName, field_type::ValueCategory},
 };
 
-impl<'class> LiftContext<'_, '_> {
+impl<'class> LiftContext<'_, '_, '_> {
     pub fn constant(
         &mut self,
         constant: ConstantVal<'class>,

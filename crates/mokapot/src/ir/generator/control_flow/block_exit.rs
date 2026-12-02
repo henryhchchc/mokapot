@@ -38,6 +38,16 @@ pub(crate) enum BlockExit<'class, T> {
 }
 
 impl<T> BlockExit<'_, T> {
+    /// The ordered exceptional outcomes of this exit.
+    pub(crate) fn exceptional_arms(&self) -> &[ExceptionArm<'_, T>] {
+        match self {
+            Self::Continue { exception_arms, .. }
+            | Self::Return { exception_arms }
+            | Self::Throw { exception_arms } => exception_arms.as_slice(),
+            Self::Goto { .. } | Self::Branch { .. } | Self::Switch { .. } => &[],
+        }
+    }
+
     /// Whether this exit forces the following instruction into a new block.
     ///
     /// A continuation without exception arms proceeds into the next instruction

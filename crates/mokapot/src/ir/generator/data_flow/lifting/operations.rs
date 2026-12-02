@@ -9,7 +9,7 @@ use crate::{
     types::field_type::ValueCategory,
 };
 
-impl<'class> LiftContext<'_, '_> {
+impl<'class> LiftContext<'_, '_, '_> {
     pub fn shift_long(
         &mut self,
         operation: impl FnOnce(ValueId, ValueId) -> MathOperation,

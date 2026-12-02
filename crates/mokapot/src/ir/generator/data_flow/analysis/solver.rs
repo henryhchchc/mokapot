@@ -1,90 +1,64 @@
-//! Worklist orchestration for reachable block analysis.
-
-use std::collections::{HashMap, hash_map::Entry};
-
-use super::{
-    DataflowParts, ValueContext, block_state::BlockState, execution::BlockInterpreter,
-    frame_block::FrameSource,
-};
+use super::BlockInterpreter;
 use crate::{
-    intrinsics::Worklist,
+    analysis::fixed_point::{self, DataflowProblem, FactsMap, QueuedFactsMap},
     ir::{
         BlockId,
-        generator::{control_flow::Cfg, error::Error},
+        generator::{
+            control_flow::Cfg,
+            data_flow::{Frame, frame::FrameShape, values::ValueIds},
+            error::{Error, ErrorKind},
+        },
     },
 };
 
-pub(crate) struct DataflowSolver<'method, 'cfg> {
-    interpreter: BlockInterpreter<'method, 'cfg>,
-    values: ValueContext,
-    blocks: HashMap<BlockId, BlockState<'method>>,
+pub(crate) fn infer_shapes(cfg: &Cfg<'_>, entry: &Frame) -> Result<Vec<(BlockId, Frame)>, Error> {
+    let mut problem = FrameShapeProblem {
+        cfg,
+        entry_shape: FrameShape::of(entry.clone()),
+    };
+    let mut shapes: QueuedFactsMap<_, _> = fixed_point::solve(&mut problem)?;
+    let mut inputs = Vec::with_capacity(cfg.block_count());
+    while let Some((id, shape)) = shapes.pop_one() {
+        let FrameShape::Valid(frame) = shape else {
+            unreachable!("shape inference reports conflicts");
+        };
+        inputs.push((id, frame));
+    }
+    Ok(inputs)
 }
 
-impl<'method, 'cfg> DataflowSolver<'method, 'cfg> {
-    pub(crate) fn new(cfg: &'cfg Cfg<'method>) -> Result<Self, Error> {
-        let (values, initial_frame) = ValueContext::for_cfg(cfg)?;
-        let interpreter = BlockInterpreter::new(cfg);
-        let mut blocks = HashMap::with_capacity(cfg.block_count());
-        blocks.insert(
-            interpreter.entry_block(),
-            BlockState::new(FrameSource::Entry, initial_frame),
-        );
-        Ok(Self {
-            interpreter,
-            values,
-            blocks,
-        })
+struct FrameShapeProblem<'method, 'cfg> {
+    cfg: &'cfg Cfg<'method>,
+    entry_shape: FrameShape,
+}
+
+impl DataflowProblem for FrameShapeProblem<'_, '_> {
+    type Location = BlockId;
+    type Fact = FrameShape;
+    type Err = Error;
+
+    fn seeds(&self) -> impl IntoIterator<Item = (BlockId, FrameShape)> {
+        [(self.cfg.entry_block(), self.entry_shape.clone())]
     }
 
-    pub(crate) fn solve(mut self) -> Result<DataflowParts<'method>, Error> {
-        let entry = self.interpreter.entry_block();
-        let mut worklist = Worklist::default();
-        worklist.schedule(entry);
-        while let Some(block_id) = worklist.pop() {
-            let state = self
-                .blocks
-                .get(&block_id)
-                .expect("every scheduled block has analysis state");
-
-            let input = state.input();
-            let block = self
-                .interpreter
-                .interpret(&mut self.values, block_id, input)?;
-            for (source, target, frame) in block.outgoing_frames(block_id) {
-                let input_changed = match self.blocks.entry(target) {
-                    Entry::Occupied(mut entry) => entry
-                        .get_mut()
-                        .add_frame(source, frame, &mut self.values)
-                        .map_err(|kind| Error {
-                            pc: self.interpreter.block_pc(target),
-                            kind: kind.into(),
-                        })?,
-                    Entry::Vacant(entry) => {
-                        entry.insert(BlockState::new(source, frame.clone()));
-                        true
-                    }
-                };
-                if input_changed {
-                    worklist.schedule(target);
-                }
-            }
-            self.blocks
-                .get_mut(&block_id)
-                .expect("interpreting a block preserves its state")
-                .record_result(block);
-        }
-
-        let blocks = self
-            .blocks
-            .into_iter()
-            .map(|(id, block)| (id, block.into_solution()))
-            .collect();
-        let (receiver_value, parameter_values) = self.values.into_method_values();
-        Ok(DataflowParts {
-            entry,
-            blocks,
-            this_value: receiver_value,
-            parameter_values,
-        })
+    fn flow(
+        &mut self,
+        location: &BlockId,
+        fact: &FrameShape,
+    ) -> Result<impl IntoIterator<Item = (BlockId, FrameShape)>, Error> {
+        let FrameShape::Valid(input) = fact else {
+            return Err(Error {
+                pc: self.cfg.block(*location).start_pc(),
+                kind: ErrorKind::IncompatibleFrameShape,
+            });
+        };
+        let block = BlockInterpreter::new(self.cfg).interpret(
+            &mut ValueIds::Shape,
+            *location,
+            input.clone(),
+        )?;
+        Ok(block
+            .into_successor_frames()
+            .map(|(target, frame)| (target, FrameShape::Valid(frame))))
     }
 }

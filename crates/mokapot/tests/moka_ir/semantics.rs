@@ -1,6 +1,6 @@
 use super::*;
 use mokapot::ir::{
-    Operation, ValueId,
+    BlockKind, Operation, ValueId,
     expression::{
         ArrayOperation, Conversion, Expression, FieldAccess, InvocationKind, LockOperation,
         MathOperation,
@@ -10,6 +10,32 @@ use mokapot::ir::{
 fn fixture_class(class_name: &str) -> Class {
     let bytes = support::class_bytes(&format!("org/mokapot/test/{class_name}"));
     Class::from_bytes(&bytes).unwrap()
+}
+
+#[test]
+fn loop_handler_receives_the_pre_instruction_category_2_local() {
+    let class = fixture_class("IrSemantics");
+    let ir = method_ir(&class, "loopWithHandler");
+    let header = ir.block(ir.entry.block).unwrap();
+    let [total, _] = header.parameters.as_slice() else {
+        panic!("the loop header joins the running total and count");
+    };
+    assert_eq!(ir.entry.arguments, ir.parameters[..2]);
+
+    let pad = ir
+        .blocks()
+        .map(|(_, block)| block)
+        .find(|block| matches!(block.kind, BlockKind::LandingPad { .. }))
+        .expect("the division has an exception handler");
+    let target = pad
+        .terminator
+        .successors()
+        .find_map(Successor::block_target)
+        .unwrap();
+    let caught = ir.block(target).unwrap();
+    assert!(
+        matches!(caught.terminator, Terminator::Return { value: Some(value), .. } if value == total.value)
+    );
 }
 
 fn method_ir<'class>(class: &'class Class, name: &str) -> MokaIRMethod<'class> {

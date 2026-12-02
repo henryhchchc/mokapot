@@ -8,7 +8,7 @@ mod values;
 
 use ValueCategory::{Category1, Category2};
 
-use super::{Frame, FrameError, StackOperation, values::ValueContext};
+use super::{Frame, FrameError, StackOperation, values::ValueIds};
 use crate::{
     ir::{
         Operation, ValueId,
@@ -17,30 +17,25 @@ use crate::{
             NaNTreatment,
         },
     },
-    jvm::{
-        ConstantVal,
-        code::{Instruction as JVM, ProgramCounter},
-    },
+    jvm::{ConstantVal, code::Instruction as JVM},
     types::field_type::ValueCategory,
 };
 
-struct LiftContext<'values, 'frame> {
-    values: &'values mut ValueContext,
-    pc: ProgramCounter,
+struct LiftContext<'values, 'context, 'frame> {
+    values: &'values mut ValueIds<'context>,
     frame: &'frame mut Frame,
 }
 
 #[expect(clippy::too_many_lines, reason = "exhaustive JVM instruction dispatch")]
 pub(super) fn lift_instruction<'class>(
-    values: &mut ValueContext,
+    values: &mut ValueIds<'_>,
     jvm_instruction: &JVM<'class>,
-    pc: ProgramCounter,
     frame: &mut Frame,
 ) -> Result<Option<Operation<'class>>, FrameError> {
     #[allow(clippy::enum_glob_use, reason = "all variants are used")]
     use JVM::*;
 
-    let mut cx = LiftContext { values, pc, frame };
+    let mut cx = LiftContext { values, frame };
 
     match jvm_instruction {
         AConstNull => cx.constant(ConstantVal::Null, Category1),
@@ -185,7 +180,7 @@ pub(super) fn lift_instruction<'class>(
     }
 }
 
-impl<'class> LiftContext<'_, '_> {
+impl<'class> LiftContext<'_, '_, '_> {
     fn monitor<OP>(&mut self, operation: OP) -> Result<Option<Operation<'class>>, FrameError>
     where
         OP: FnOnce(ValueId) -> LockOperation,
@@ -204,7 +199,7 @@ impl<'class> LiftContext<'_, '_> {
     }
 
     fn definition_id(&mut self) -> ValueId {
-        self.values.definition_at(self.pc)
+        self.values.definition()
     }
 
     fn define_on_stack(

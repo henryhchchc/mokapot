@@ -3,6 +3,7 @@
 mod error;
 mod local_variables;
 mod operand_stack;
+mod shape;
 
 #[cfg(test)]
 mod tests;
@@ -11,19 +12,13 @@ pub(crate) use error::FrameError;
 use local_variables::LocalVariables;
 use operand_stack::OperandStack;
 pub(super) use operand_stack::StackOperation;
+pub(super) use shape::FrameShape;
 
 use crate::{
     intrinsics::see_jvm_spec,
     ir::ValueId,
     types::{field_type::ValueCategory, method_descriptor::MethodDescriptor},
 };
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
-#[cfg_attr(test, derive(proptest_derive::Arbitrary))]
-pub(super) enum Position {
-    Local(usize),
-    Stack(usize),
-}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 #[cfg_attr(test, derive(proptest_derive::Arbitrary))]
@@ -40,38 +35,12 @@ pub(super) struct Frame {
 }
 
 impl Frame {
-    pub(super) fn value_at(&self, position: Position) -> Option<&ValueId> {
-        match position {
-            Position::Local(index) => self.locals.slot_values().nth(index).flatten(),
-            Position::Stack(index) => self.stack.slot_values().nth(index).flatten(),
-        }
+    pub(super) fn has_compatible_layout(&self, other: &Self) -> bool {
+        self.locals.has_same_shape(&other.locals) && self.stack.has_same_shape(&other.stack)
     }
 
     pub(super) fn handler_exception(&self) -> Result<&ValueId, FrameError> {
         self.stack.single_value(ValueCategory::Category1)
-    }
-
-    pub(super) fn merge_from_with(
-        &mut self,
-        other: &Self,
-        mut merge_values: impl FnMut(Position, &mut ValueId, ValueId),
-    ) -> Result<(), FrameError> {
-        self.ensure_compatible_shape(other)?;
-        self.locals
-            .merge_from_with(&other.locals, |index, lhs, rhs| {
-                merge_values(Position::Local(index), lhs, rhs);
-            });
-        self.stack.merge_from_with(&other.stack, |index, lhs, rhs| {
-            merge_values(Position::Stack(index), lhs, rhs);
-        });
-        Ok(())
-    }
-
-    fn ensure_compatible_shape(&self, other: &Self) -> Result<(), FrameError> {
-        if !self.locals.has_same_shape(&other.locals) || !self.stack.has_same_shape(&other.stack) {
-            return Err(FrameError::IncompatibleFrameShape);
-        }
-        Ok(())
     }
 
     pub(super) fn for_method_entry(

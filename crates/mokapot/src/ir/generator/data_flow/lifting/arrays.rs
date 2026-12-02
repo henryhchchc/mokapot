@@ -11,7 +11,7 @@ use crate::{
     types::{field_type::ValueCategory, reference_type::ReferenceType},
 };
 
-impl<'class> LiftContext<'_, '_> {
+impl<'class> LiftContext<'_, '_, '_> {
     pub fn array_read(
         &mut self,
         category: ValueCategory,

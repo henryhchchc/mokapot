@@ -1,6 +1,6 @@
 //! Interpretation of a block's final instruction into its terminator.
 
-use super::{Frame, FrameArm, FrameTerminator, ValueContext, effects, lifting};
+use super::{Frame, FrameArm, FrameTerminator, ValueIds, effects, lifting};
 use crate::{
     ir::{
         BlockId, ControlTransfer, Operation,
@@ -29,13 +29,8 @@ impl<'instruction> ExitState<'instruction> {
         frame: Frame,
         exit: &BlockExit<'instruction, BlockId>,
     ) -> Self {
-        let exception_arms = match exit {
-            BlockExit::Continue { exception_arms, .. }
-            | BlockExit::Return { exception_arms }
-            | BlockExit::Throw { exception_arms } => exception_arms.as_slice(),
-            BlockExit::Goto { .. } | BlockExit::Branch { .. } | BlockExit::Switch { .. } => &[],
-        };
-        let pre_final_frame = exception_arms
+        let pre_final_frame = exit
+            .exceptional_arms()
             .iter()
             .any(|arm| matches!(arm.target, ExceptionTarget::Handler(_)))
             .then(|| frame.clone());
@@ -50,7 +45,7 @@ impl<'instruction> ExitState<'instruction> {
     /// Interprets the block exit, producing the block's terminator.
     pub(super) fn terminate(
         self,
-        values: &mut ValueContext,
+        values: &mut ValueIds<'_>,
         exit: &BlockExit<'instruction, BlockId>,
         operations: &mut Vec<(ProgramCounter, Operation<'instruction>)>,
     ) -> Result<FrameTerminator<'instruction>, FrameError> {
@@ -70,18 +65,19 @@ impl<'instruction> ExitState<'instruction> {
     /// Interprets a continuation, whose final operation is ordinary or fallible.
     fn terminate_continue(
         mut self,
-        values: &mut ValueContext,
+        values: &mut ValueIds<'_>,
         next: BlockId,
         exception_arms: &[ExceptionArm<'instruction, BlockId>],
         operations: &mut Vec<(ProgramCounter, Operation<'instruction>)>,
     ) -> Result<FrameTerminator<'instruction>, FrameError> {
-        let operation =
-            lifting::lift_instruction(values, &self.instruction, self.pc, &mut self.frame)?;
+        let operation = lifting::lift_instruction(values, &self.instruction, &mut self.frame)?;
         let has_exceptions = !exception_arms.is_empty();
         let exceptional = self.exception_arms(values, exception_arms)?;
         let normal = FrameArm::block(next, ControlTransfer::Unconditional, self.frame);
         if !has_exceptions {
-            if let Some(operation) = operation {
+            if let Some(operation) = operation
+                && values.emits_ssa()
+            {
                 operations.push((self.pc, operation));
             }
             return Ok(FrameTerminator::Goto { target: normal });
@@ -140,7 +136,7 @@ impl<'instruction> ExitState<'instruction> {
     /// Interprets a return, which may fail while exiting.
     fn terminate_return(
         mut self,
-        values: &mut ValueContext,
+        values: &mut ValueIds<'_>,
         exception_arms: &[ExceptionArm<'instruction, BlockId>],
     ) -> Result<FrameTerminator<'instruction>, FrameError> {
         let value = effects::return_operand(&self.instruction, &mut self.frame)?;
@@ -151,7 +147,7 @@ impl<'instruction> ExitState<'instruction> {
     /// Interprets a throw, which delivers along its ordered exception arms.
     fn terminate_throw(
         mut self,
-        values: &mut ValueContext,
+        values: &mut ValueIds<'_>,
         exception_arms: &[ExceptionArm<'instruction, BlockId>],
     ) -> Result<FrameTerminator<'instruction>, FrameError> {
         let value = effects::throw_operand(&self.instruction, &mut self.frame)?;
@@ -162,7 +158,7 @@ impl<'instruction> ExitState<'instruction> {
     /// Builds dataflow arms from the ordered exception arms of an exit.
     fn exception_arms(
         &self,
-        values: &mut ValueContext,
+        values: &mut ValueIds<'_>,
         exception_arms: &[ExceptionArm<'instruction, BlockId>],
     ) -> Result<Vec<FrameArm<'instruction>>, FrameError> {
         exception_arms

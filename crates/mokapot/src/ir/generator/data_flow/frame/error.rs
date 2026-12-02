@@ -13,6 +13,4 @@ pub(crate) enum FrameError {
     UnavailableLocal,
     /// A local or stack value has the wrong category for the requested operation.
     InvalidSlotLayout,
-    /// Control-flow inputs have incompatible local or stack shapes.
-    IncompatibleFrameShape,
 }

@@ -90,7 +90,6 @@ impl From<FrameError> for ErrorKind {
             FrameError::UninitializedLocal => Self::UninitializedLocal,
             FrameError::UnavailableLocal => Self::UnavailableLocal,
             FrameError::InvalidSlotLayout => Self::InvalidSlotLayout,
-            FrameError::IncompatibleFrameShape => Self::IncompatibleFrameShape,
         }
     }
 }

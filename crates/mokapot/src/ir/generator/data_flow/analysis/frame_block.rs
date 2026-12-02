@@ -1,16 +1,12 @@
 //! Block representation carrying analyzed frames on its successor arms.
 
+use smallvec::SmallVec;
+
 use super::Frame;
 use crate::{
     ir::{BlockId, BlockKind, ControlTransfer, Operation, Terminator},
     jvm::code::ProgramCounter,
 };
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub(crate) enum FrameSource {
-    Entry,
-    Predecessor { source: BlockId, arm_index: usize },
-}
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct FrameBlock<'class> {
@@ -18,6 +14,19 @@ pub(crate) struct FrameBlock<'class> {
     pub operations: Vec<(ProgramCounter, Operation<'class>)>,
     pub terminator: FrameTerminator<'class>,
     pub terminator_source: Option<ProgramCounter>,
+}
+
+impl FrameBlock<'_> {
+    /// Returns the frame delivered by each arm that continues to another block.
+    pub(super) fn into_successor_frames(self) -> impl Iterator<Item = (BlockId, Frame)> {
+        let mut successors = SmallVec::<[_; 2]>::new();
+        self.terminator.map_arms(|arm| {
+            if let FrameArm::Block { target, frame, .. } = arm {
+                successors.push((target, frame));
+            }
+        });
+        successors.into_iter()
+    }
 }
 
 /// One analyzed outgoing arm of a frame-carrying terminator.
@@ -52,26 +61,3 @@ impl<'class> FrameArm<'class> {
 }
 
 pub(super) type FrameTerminator<'class> = Terminator<'class, FrameArm<'class>>;
-
-impl FrameBlock<'_> {
-    /// The frames this block sends to its successors.
-    ///
-    /// The CFG fixes arm order across interpretations. The index distinguishes
-    /// parallel edges to the same target.
-    pub(crate) fn outgoing_frames(
-        &self,
-        source: BlockId,
-    ) -> impl Iterator<Item = (FrameSource, BlockId, &Frame)> {
-        self.terminator
-            .arms()
-            .enumerate()
-            .filter_map(move |(arm_index, arm)| match arm {
-                FrameArm::Block { target, frame, .. } => Some((
-                    FrameSource::Predecessor { source, arm_index },
-                    *target,
-                    frame,
-                )),
-                FrameArm::Unwind => None,
-            })
-    }
-}

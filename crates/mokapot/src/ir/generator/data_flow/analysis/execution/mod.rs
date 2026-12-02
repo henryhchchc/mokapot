@@ -6,7 +6,7 @@ mod exit_state;
 use exit_state::ExitState;
 
 use super::{
-    Frame, ValueContext,
+    Frame, ValueIds,
     frame_block::{FrameArm, FrameBlock, FrameTerminator},
     lifting,
 };
@@ -21,35 +21,22 @@ use crate::{
     jvm::code::ProgramCounter,
 };
 
-/// Interprets structural blocks using the solver's shared value identity context.
-pub(super) struct BlockInterpreter<'method, 'cfg> {
+/// Interprets structural blocks for frame inference and SSA emission.
+pub(crate) struct BlockInterpreter<'method, 'cfg> {
     cfg: &'cfg Cfg<'method>,
 }
 
 impl<'method, 'cfg> BlockInterpreter<'method, 'cfg> {
-    pub(super) const fn new(cfg: &'cfg Cfg<'method>) -> Self {
+    pub(crate) const fn new(cfg: &'cfg Cfg<'method>) -> Self {
         Self { cfg }
     }
 
-    pub(super) fn block_pc(&self, block: BlockId) -> Option<ProgramCounter> {
-        match self.cfg.block(block) {
-            CfgNode::Code { start_pc, .. } => Some(*start_pc),
-            CfgNode::LandingPad { .. } => None,
-        }
-    }
-
-    pub(super) const fn entry_block(&self) -> BlockId {
-        self.cfg.entry_block()
-    }
-}
-
-impl<'method> BlockInterpreter<'method, '_> {
     /// Interprets one block, producing its analyzed block.
     ///
     /// Its successor targets and arms were fixed before frame analysis.
-    pub(super) fn interpret(
+    pub(crate) fn interpret(
         &self,
-        values: &mut ValueContext,
+        values: &mut ValueIds<'_>,
         block: BlockId,
         input: Frame,
     ) -> Result<FrameBlock<'method>, Error> {
@@ -85,7 +72,7 @@ impl<'method> BlockInterpreter<'method, '_> {
 
     fn interpret_bytecode(
         &self,
-        values: &mut ValueContext,
+        values: &mut ValueIds<'_>,
         start_pc: ProgramCounter,
         end_pc: ProgramCounter,
         exit: &BlockExit<'method, BlockId>,
@@ -103,7 +90,8 @@ impl<'method> BlockInterpreter<'method, '_> {
         let mut operations = Vec::new();
         for (pc, instruction) in instructions {
             if let Some(operation) =
-                lifting::lift_instruction(values, &instruction, pc, &mut frame).at_pc(pc)?
+                lifting::lift_instruction(values, &instruction, &mut frame).at_pc(pc)?
+                && values.emits_ssa()
             {
                 operations.push((pc, operation));
             }

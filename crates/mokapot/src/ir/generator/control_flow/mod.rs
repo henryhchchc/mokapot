@@ -67,3 +67,12 @@ pub(crate) enum CfgNode<'class> {
         successor: BlockId,
     },
 }
+
+impl CfgNode<'_> {
+    pub const fn start_pc(&self) -> Option<ProgramCounter> {
+        match self {
+            Self::Code { start_pc, .. } => Some(*start_pc),
+            Self::LandingPad { .. } => None,
+        }
+    }
+}

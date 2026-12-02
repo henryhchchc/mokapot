@@ -13,7 +13,7 @@ use crate::{
     },
 };
 
-impl<'class> LiftContext<'_, '_> {
+impl<'class> LiftContext<'_, '_, '_> {
     pub fn invoke_static(
         &mut self,
         method: MethodRef<'class>,

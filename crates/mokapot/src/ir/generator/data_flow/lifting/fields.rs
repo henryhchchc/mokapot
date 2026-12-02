@@ -7,7 +7,7 @@ use crate::{
     types::field_type::ValueCategory,
 };
 
-impl<'class> LiftContext<'_, '_> {
+impl<'class> LiftContext<'_, '_, '_> {
     pub fn read_static(
         &mut self,
         field: FieldRef<'class>,

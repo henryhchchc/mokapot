@@ -1,23 +1,22 @@
-//! Propagates JVM frames through reachable blocks, constructing provisional SSA.
+//! Infers JVM frame shapes and uses them to construct provisional SSA.
 
 mod analysis;
+mod emit;
 mod frame;
 mod lifting;
-mod resolve;
 mod values;
-
-#[cfg(test)]
-mod tests;
 
 use super::{control_flow::Cfg, error::Error};
 use crate::ir::MokaIRMethod;
 pub(super) use frame::FrameError;
-use frame::{Frame, Position, StackOperation};
+use frame::{Frame, StackOperation};
+use values::ValueContext;
 
-/// Lifts reachable blocks into provisional SSA.
-pub(super) fn lift(cfg: Cfg<'_>) -> Result<MokaIRMethod<'_>, Error> {
-    let method = cfg.method();
-    let solution = analysis::DataflowSolver::new(&cfg)?.solve()?;
-    drop(cfg);
-    Ok(solution.resolve(method))
+impl<'class> Cfg<'class> {
+    /// Lifts reachable blocks into provisional SSA.
+    pub(super) fn lift(&self) -> Result<MokaIRMethod<'class>, Error> {
+        let (values, entry) = ValueContext::for_cfg(self)?;
+        let inputs = analysis::infer_shapes(self, &entry)?;
+        emit::emit(self, inputs, &entry, values)
+    }
 }
