@@ -1,8 +1,7 @@
 use std::collections::HashMap;
 
 use super::{
-    BasicBlock, BlockId, BlockParameter, InstructionLocation, MokaIRBuildError, Operation,
-    SourceMap, Terminator, ValueId,
+    BasicBlock, BlockId, InstructionLocation, InstructionRef, MokaIRBuildError, SourceMap, ValueId,
 };
 use crate::{
     jvm::{JavaStr, Method, method},
@@ -78,29 +77,17 @@ impl<'class> MokaIRMethod<'class> {
     /// Locations outside this method's block structure yield `None`.
     #[must_use]
     pub fn instruction(&self, location: InstructionLocation) -> Option<InstructionRef<'_, 'class>> {
+        let block = self.block(location.block())?;
         Some(match location {
-            InstructionLocation::BlockParameter { block, index } => {
-                InstructionRef::BlockParameter(self.block(block)?.parameters.get(index)?)
+            InstructionLocation::BlockParameter { index, .. } => {
+                InstructionRef::BlockParameter(block.parameters.get(index)?)
             }
-            InstructionLocation::Operation { block, index } => {
-                InstructionRef::Operation(self.block(block)?.operations.get(index)?)
+            InstructionLocation::Operation { index, .. } => {
+                InstructionRef::Operation(block.operations.get(index)?)
             }
-            InstructionLocation::Terminator { block } => {
-                InstructionRef::Terminator(&self.block(block)?.terminator)
-            }
+            InstructionLocation::Terminator { .. } => InstructionRef::Terminator(&block.terminator),
         })
     }
-}
-
-/// A borrowed IR instruction resolved from an [`InstructionLocation`].
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum InstructionRef<'ir, 'class> {
-    /// A parameter bound on block entry.
-    BlockParameter(&'ir BlockParameter),
-    /// An ordinary operation.
-    Operation(&'ir Operation<'class>),
-    /// A block terminator.
-    Terminator(&'ir Terminator<'class>),
 }
 
 /// The invocation boundary that supplies arguments to the method's entry block.

@@ -1,12 +1,12 @@
 //! Interpretation of a block's final instruction into its terminator.
 
-use super::{Frame, FrameArm, FrameTerminator, ValueIds, effects, lifting};
+use super::{Frame, FrameArm, FrameTerminator, ValueIds, bytecode, effects};
 use crate::{
     ir::{
         BlockId, ControlTransfer, Operation,
         generator::{
             control_flow::{BlockExit, ExceptionArm, ExceptionTarget},
-            data_flow::FrameError,
+            lifting::FrameError,
         },
     },
     jvm::code::{Instruction, ProgramCounter},
@@ -70,7 +70,7 @@ impl<'instruction> ExitState<'instruction> {
         exception_arms: &[ExceptionArm<'instruction, BlockId>],
         operations: &mut Vec<(ProgramCounter, Operation<'instruction>)>,
     ) -> Result<FrameTerminator<'instruction>, FrameError> {
-        let operation = lifting::lift_instruction(values, &self.instruction, &mut self.frame)?;
+        let operation = bytecode::lift_instruction(values, &self.instruction, &mut self.frame)?;
         let has_exceptions = !exception_arms.is_empty();
         let exceptional = self.exception_arms(values, exception_arms)?;
         let normal = FrameArm::block(next, ControlTransfer::Unconditional, self.frame);

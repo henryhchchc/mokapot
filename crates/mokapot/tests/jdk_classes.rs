@@ -8,7 +8,8 @@ use std::{
 };
 
 use mokapot::{
-    ir::{ControlTransfer, MokaIRMethod, path_condition::PathCondition},
+    analysis::path_condition::PathCondition,
+    ir::{ControlTransfer, MokaIRMethod},
     jvm::Class,
     types::Descriptor,
 };

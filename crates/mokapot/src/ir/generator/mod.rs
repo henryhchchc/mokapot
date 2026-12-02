@@ -3,19 +3,18 @@
 //! Generation proceeds through three explicit phases:
 //!
 //! 1. [`control_flow`] validates decoded bytecode and builds a reachable CFG.
-//! 2. [`data_flow`] propagates JVM frames and resolves them into provisional SSA.
+//! 2. [`lifting`] infers JVM frame shapes and emits provisional SSA.
 //! 3. [`canonicalize`] simplifies provisional block parameters.
 //!
-//! Resolution records JVM origins for addressable IR instructions.
+//! SSA emission records JVM origins for addressable IR instructions.
 //!
-//! The [`data_flow::lifting`] module contains the JVM opcode semantics
-//! used while analyzing structural blocks.
+//! Frame inference and SSA emission share the JVM opcode semantics in
+//! [`lifting::bytecode`].
 
 mod canonicalize;
 mod control_flow;
-mod data_flow;
 mod error;
-mod remap;
+mod lifting;
 
 pub use error::{Error as MokaIRBuildError, ErrorKind as MokaIRBuildErrorKind};
 

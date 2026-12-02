@@ -4,7 +4,7 @@ use std::{
 };
 
 use super::Cube;
-use crate::ir::expression::BooleanVariable;
+use crate::ir::condition::Literal;
 
 #[derive(Debug, Clone)]
 pub(super) struct AtomTable<P> {
@@ -73,10 +73,10 @@ impl IndexedCube {
         for (index, literal) in self.literals.iter().enumerate() {
             match literal {
                 LiteralState::Positive => {
-                    cube.insert(BooleanVariable::Positive(atoms.atoms[index].clone()));
+                    cube.insert(Literal::Positive(atoms.atoms[index].clone()));
                 }
                 LiteralState::Negative => {
-                    cube.insert(BooleanVariable::Negative(atoms.atoms[index].clone()));
+                    cube.insert(Literal::Negative(atoms.atoms[index].clone()));
                 }
                 LiteralState::DontCare => {}
             }

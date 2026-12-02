@@ -4,7 +4,8 @@ use std::collections::HashMap;
 
 use super::{
     Frame,
-    analysis::{BlockInterpreter, FrameArm, FrameBlock},
+    execution::BlockInterpreter,
+    frame_block::{FrameArm, FrameBlock},
     values::{ValueContext, ValueIds},
 };
 use crate::ir::{

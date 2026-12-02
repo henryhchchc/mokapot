@@ -12,7 +12,8 @@ The error exposes a flat `kind` and an optional bytecode `pc`; method-entry and 
 
 ## Blocks
 
-A method is an unordered set of maximal basic blocks addressed by opaque `BlockId`s; `entry_block` and `entry` locate the start and the arguments it receives.
+A method is an unordered set of maximal basic blocks addressed by opaque `BlockId`s.
+The `entry` field identifies the entry block and its arguments.
 Each block has a `kind` (`Code`, or a `LandingPad` defining the caught exception), entry-bound `parameters`, ordered `operations`, and exactly one `terminator`.
 
 A terminator's ordered `Successor` arms are the authoritative control-flow edges.
@@ -46,7 +47,8 @@ For coverage, mark the locations of each covered program counter, and never infe
 
 ## Path conditions
 
-`PathCondition::analyze` computes a DNF `PathCondition` per reachable block: a disjunction of conjunctions of signed `Predicate`s.
+The `mokapot::ir::condition` module defines branch guards and the `Literal`, `Predicate`, and `PredicateOperand` types they use.
+`PathCondition::analyze`, in `mokapot::analysis::path_condition`, computes a disjunction of conjunctions of literals for each reachable block.
 The returned predicates borrow JVM constants from the declaring class and can outlive the IR.
 Constant SSA definitions are substituted into guards before propagation, so known integer and null tests can be resolved and equivalent tests can share a literal.
 `is_contradiction` reports `⊥`; blocks reachable only under a contradiction are omitted.

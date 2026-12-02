@@ -1,9 +1,11 @@
 //! Infers JVM frame shapes and uses them to construct provisional SSA.
 
 mod analysis;
+mod bytecode;
 mod emit;
+mod execution;
 mod frame;
-mod lifting;
+mod frame_block;
 mod values;
 
 use super::{control_flow::Cfg, error::Error};

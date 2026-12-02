@@ -3,7 +3,7 @@
 use std::{env, hint::black_box, sync::LazyLock};
 
 use divan::{Bencher, counter::ItemsCount};
-use mokapot::ir::path_condition::PathCondition;
+use mokapot::analysis::path_condition::PathCondition;
 
 #[path = "support/jdk_corpus.rs"]
 mod jdk_corpus;

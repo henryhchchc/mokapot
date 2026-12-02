@@ -1,11 +1,12 @@
 use std::{cmp, collections::HashMap};
 
-use super::{BlockId, BranchGuard, MokaIRMethod, PathCondition, Predicate, SolvingBudget};
+use super::{PathCondition, SolvingBudget};
 use crate::{
     analysis::fixed_point::{DataflowProblem, JoinSemiLattice},
     ir::{
-        ControlTransfer, Operation, Successor, ValueId,
-        expression::{BooleanVariable, Expression, PathValue},
+        BlockId, ControlTransfer, MokaIRMethod, Operation, Successor, ValueId,
+        condition::{BranchGuard, Literal, Predicate, PredicateOperand},
+        expression::Expression,
     },
     jvm::ConstantVal,
 };
@@ -49,10 +50,8 @@ impl<'method, 'class> PathConditionProblem<'method, 'class> {
                 .map(|predicate| self.normalize_predicate(predicate))
                 .canonicalize();
             let value = match &canonical {
-                BooleanVariable::Positive(predicate) => evaluate_atom(predicate),
-                BooleanVariable::Negative(predicate) => {
-                    evaluate_atom(predicate).map(|value| !value)
-                }
+                Literal::Positive(predicate) => evaluate_atom(predicate),
+                Literal::Negative(predicate) => evaluate_atom(predicate).map(|value| !value),
             };
             match value {
                 Some(false) => return None,
@@ -66,10 +65,10 @@ impl<'method, 'class> PathConditionProblem<'method, 'class> {
     fn normalize_predicate(&self, predicate: &Predicate<'class>) -> Predicate<'class> {
         let mut predicate = predicate.clone();
         predicate.for_each_value_mut(|value| {
-            if let PathValue::Variable(id) = value
+            if let PredicateOperand::Value(id) = value
                 && let Some(&constant) = self.constants.get(id)
             {
-                *value = PathValue::Constant(constant);
+                *value = PredicateOperand::Constant(constant);
             }
         });
         match predicate {
@@ -81,24 +80,32 @@ impl<'method, 'class> PathConditionProblem<'method, 'class> {
 }
 
 const fn normalize_equality<'class>(
-    lhs: PathValue<'class>,
-    rhs: PathValue<'class>,
+    lhs: PredicateOperand<'class>,
+    rhs: PredicateOperand<'class>,
     equal: bool,
 ) -> Predicate<'class> {
     use Predicate::{Equal, IsNonZero, IsNotNull, IsNull, IsZero, NotEqual};
     let (lhs, rhs) = match (lhs, rhs) {
-        (constant @ PathValue::Constant(_), variable @ PathValue::Variable(_)) => {
+        (constant @ PredicateOperand::Constant(_), variable @ PredicateOperand::Value(_)) => {
             (variable, constant)
         }
         pair => pair,
     };
     match (&lhs, &rhs, equal) {
-        (PathValue::Variable(_), PathValue::Constant(ConstantVal::Integer(0)), true) => IsZero(lhs),
-        (PathValue::Variable(_), PathValue::Constant(ConstantVal::Integer(0)), false) => {
-            IsNonZero(lhs)
+        (PredicateOperand::Value(_), PredicateOperand::Constant(ConstantVal::Integer(0)), true) => {
+            IsZero(lhs)
         }
-        (PathValue::Variable(_), PathValue::Constant(ConstantVal::Null), true) => IsNull(lhs),
-        (PathValue::Variable(_), PathValue::Constant(ConstantVal::Null), false) => IsNotNull(lhs),
+        (
+            PredicateOperand::Value(_),
+            PredicateOperand::Constant(ConstantVal::Integer(0)),
+            false,
+        ) => IsNonZero(lhs),
+        (PredicateOperand::Value(_), PredicateOperand::Constant(ConstantVal::Null), true) => {
+            IsNull(lhs)
+        }
+        (PredicateOperand::Value(_), PredicateOperand::Constant(ConstantVal::Null), false) => {
+            IsNotNull(lhs)
+        }
         (_, _, true) => Equal(lhs, rhs),
         (_, _, false) => NotEqual(lhs, rhs),
     }
@@ -106,15 +113,16 @@ const fn normalize_equality<'class>(
 
 fn evaluate_atom(predicate: &Predicate) -> Option<bool> {
     use Predicate::{Equal, IsNegative, IsNull, IsPositive, IsZero, LessThan};
-    let integer = |value: &PathValue<'_>| match value {
-        PathValue::Constant(ConstantVal::Integer(value)) => Some(*value),
+    let integer = |value: &PredicateOperand<'_>| match value {
+        PredicateOperand::Constant(ConstantVal::Integer(value)) => Some(*value),
         _ => None,
     };
-    let integers = |lhs: &PathValue, rhs: &PathValue| Some((integer(lhs)?, integer(rhs)?));
+    let integers =
+        |lhs: &PredicateOperand, rhs: &PredicateOperand| Some((integer(lhs)?, integer(rhs)?));
     match predicate {
         Equal(lhs, rhs) => {
-            if matches!(lhs, PathValue::Constant(ConstantVal::Null))
-                && matches!(rhs, PathValue::Constant(ConstantVal::Null))
+            if matches!(lhs, PredicateOperand::Constant(ConstantVal::Null))
+                && matches!(rhs, PredicateOperand::Constant(ConstantVal::Null))
             {
                 Some(true)
             } else {
@@ -122,7 +130,9 @@ fn evaluate_atom(predicate: &Predicate) -> Option<bool> {
             }
         }
         LessThan(lhs, rhs) => integers(lhs, rhs).map(|(lhs, rhs)| lhs < rhs),
-        IsNull(value) => matches!(value, PathValue::Constant(ConstantVal::Null)).then_some(true),
+        IsNull(value) => {
+            matches!(value, PredicateOperand::Constant(ConstantVal::Null)).then_some(true)
+        }
         IsZero(value) => integer(value).map(|value| value == 0),
         IsPositive(value) => integer(value).map(|value| value > 0),
         IsNegative(value) => integer(value).map(|value| value < 0),
@@ -238,25 +248,22 @@ impl JoinSemiLattice for PathConditionFact<'_> {
 mod tests {
     use super::*;
     use crate::{
-        ir::{
-            BranchGuard,
-            test::prelude::{code, ids, ir_method, void},
-        },
+        ir::test::prelude::{code, ids, ir_method, void},
         jvm::ConstantVal::Null,
     };
 
     #[test]
     fn normalize_guard_folds_constant_predicates_with_their_polarity() {
-        use BooleanVariable::{Negative, Positive};
+        use Literal::{Negative, Positive};
         use Predicate::{GreaterThanOrEqual, IsNonZero, IsNotNull, NotEqual};
         let [entry] = ids(0);
         let method = ir_method(entry, HashMap::from([code(entry, void())]));
         let problem = PathConditionProblem::new(&method, SolvingBudget::default());
-        let int = |value| PathValue::Constant(ConstantVal::Integer(value));
+        let int = |value| PredicateOperand::Constant(ConstantVal::Integer(value));
         let cases = [
             (Positive(GreaterThanOrEqual(int(1), int(2))), false),
             (Positive(NotEqual(int(0), int(1))), true),
-            (Positive(IsNotNull(PathValue::Constant(Null))), false),
+            (Positive(IsNotNull(PredicateOperand::Constant(Null))), false),
             (Negative(IsNonZero(int(0))), true),
         ];
 

@@ -109,7 +109,7 @@ where
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::ir::{BranchGuard, expression::BooleanVariable};
+    use crate::ir::condition::{BranchGuard, Literal};
     use proptest::prelude::*;
 
     fn arb_cubes() -> impl Strategy<Value = HashSet<Cube<u8>>> {
@@ -117,9 +117,9 @@ mod tests {
             prop::collection::hash_set(
                 (0..4_u8, any::<bool>()).prop_map(|(id, negative)| {
                     if negative {
-                        BooleanVariable::Negative(id)
+                        Literal::Negative(id)
                     } else {
-                        BooleanVariable::Positive(id)
+                        Literal::Positive(id)
                     }
                 }),
                 1..=4,
@@ -168,8 +168,8 @@ mod tests {
 
     #[test]
     fn exact_minimization_merges_complementary_cubes() {
-        let a = BooleanVariable::Positive(1_u8);
-        let b = BooleanVariable::Positive(2_u8);
+        let a = Literal::Positive(1_u8);
+        let b = Literal::Positive(2_u8);
         let cubes = [
             BranchGuard::from_iter([a.clone(), b.clone()]),
             BranchGuard::from_iter([a.clone(), !b]),
@@ -191,12 +191,9 @@ mod tests {
         let cubes: HashSet<_> = [(0, 1), (0, 2), (1, 0), (1, 2), (2, 0), (2, 1)]
             .into_iter()
             .filter_map(|(positive, negative)| {
-                let branch_guard = [
-                    BooleanVariable::Positive(positive),
-                    BooleanVariable::Negative(negative),
-                ]
-                .into_iter()
-                .collect();
+                let branch_guard = [Literal::Positive(positive), Literal::Negative(negative)]
+                    .into_iter()
+                    .collect();
                 Cube::from_branch_guard(branch_guard)
             })
             .collect();
@@ -219,8 +216,8 @@ mod tests {
 
     #[test]
     fn deferred_generalization_still_absorbs_subsumed_cubes() {
-        let a = BooleanVariable::Positive(1_u8);
-        let b = BooleanVariable::Positive(2_u8);
+        let a = Literal::Positive(1_u8);
+        let b = Literal::Positive(2_u8);
         let cubes = [
             BranchGuard::from_literal(a.clone()),
             BranchGuard::from_iter([a, b]),

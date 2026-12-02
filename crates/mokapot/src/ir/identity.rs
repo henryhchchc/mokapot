@@ -16,30 +16,6 @@ impl NumericalId for BlockId {
     }
 }
 
-/// The structural location of an instruction within a method.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub enum InstructionLocation {
-    /// A block parameter at the given block-entry index.
-    BlockParameter {
-        /// The block containing the parameter.
-        block: BlockId,
-        /// The parameter's index in the block-entry list.
-        index: usize,
-    },
-    /// An ordinary operation at the given block-local index.
-    Operation {
-        /// The block containing the operation.
-        block: BlockId,
-        /// The operation's index in the block's operation list.
-        index: usize,
-    },
-    /// The terminator of the given block.
-    Terminator {
-        /// The block whose terminator is addressed.
-        block: BlockId,
-    },
-}
-
 /// The identity of a scalar value within one Moka IR method.
 #[derive(Debug, PartialEq, Eq, Hash, Clone, Copy, Display)]
 #[cfg_attr(test, derive(proptest_derive::Arbitrary))]

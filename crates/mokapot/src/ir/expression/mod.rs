@@ -16,19 +16,15 @@ mod array;
 mod call;
 mod conversion;
 mod field;
-mod literal;
 mod lock;
 mod math;
-mod predicate;
 
 pub use array::{ArrayElementType, Operation as ArrayOperation};
 pub use call::InvocationKind;
 pub use conversion::Operation as Conversion;
 pub use field::Access as FieldAccess;
-pub use literal::BooleanVariable;
 pub use lock::Operation as LockOperation;
 pub use math::{NaNTreatment, Operation as MathOperation};
-pub use predicate::{PathValue, Predicate};
 
 /// An expression over method-local SSA values.
 #[derive(Debug, Clone, PartialEq, Eq, From)]

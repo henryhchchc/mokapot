@@ -17,24 +17,26 @@
 //! parameters may have no JVM origin.
 
 mod basic_block;
+pub mod condition;
 pub mod expression;
 mod generator;
 mod id_allocation;
 mod identity;
-mod ir_method;
-mod operation;
-pub mod path_condition;
+mod instruction;
+mod method;
 mod source_map;
+mod successor;
 mod terminator;
 #[cfg(test)]
 pub(crate) mod test;
 
 pub use basic_block::{BasicBlock, BlockKind, BlockParameter};
 pub use generator::{MokaIRBuildError, MokaIRBuildErrorKind};
-pub use identity::{BlockId, InstructionLocation, ValueId};
-pub use ir_method::{InstructionRef, MethodEntry, MokaIRMethod};
-pub use operation::Operation;
+pub use identity::{BlockId, ValueId};
+pub use instruction::{InstructionLocation, InstructionRef, Operation};
+pub use method::{MethodEntry, MokaIRMethod};
 pub use source_map::SourceMap;
-pub use terminator::{BranchGuard, ControlTransfer, Successor, Terminator};
+pub use successor::{ControlTransfer, Successor};
+pub use terminator::Terminator;
 
 use id_allocation::{IdAllocator, NumericalId};

@@ -6,9 +6,9 @@ mod exit_state;
 use exit_state::ExitState;
 
 use super::{
-    Frame, ValueIds,
+    Frame, bytecode,
     frame_block::{FrameArm, FrameBlock, FrameTerminator},
-    lifting,
+    values::ValueIds,
 };
 use crate::{
     ir::{
@@ -22,19 +22,19 @@ use crate::{
 };
 
 /// Interprets structural blocks for frame inference and SSA emission.
-pub(crate) struct BlockInterpreter<'method, 'cfg> {
+pub(super) struct BlockInterpreter<'method, 'cfg> {
     cfg: &'cfg Cfg<'method>,
 }
 
 impl<'method, 'cfg> BlockInterpreter<'method, 'cfg> {
-    pub(crate) const fn new(cfg: &'cfg Cfg<'method>) -> Self {
+    pub(super) const fn new(cfg: &'cfg Cfg<'method>) -> Self {
         Self { cfg }
     }
 
     /// Interprets one block, producing its analyzed block.
     ///
     /// Its successor targets and arms were fixed before frame analysis.
-    pub(crate) fn interpret(
+    pub(super) fn interpret(
         &self,
         values: &mut ValueIds<'_>,
         block: BlockId,
@@ -90,7 +90,7 @@ impl<'method, 'cfg> BlockInterpreter<'method, 'cfg> {
         let mut operations = Vec::new();
         for (pc, instruction) in instructions {
             if let Some(operation) =
-                lifting::lift_instruction(values, &instruction, &mut frame).at_pc(pc)?
+                bytecode::lift_instruction(values, &instruction, &mut frame).at_pc(pc)?
                 && values.emits_ssa()
             {
                 operations.push((pc, operation));

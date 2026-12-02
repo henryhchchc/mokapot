@@ -9,8 +9,11 @@ use std::{
 
 use itertools::Itertools;
 
-use super::{BlockId, BranchGuard, MokaIRMethod, expression::Predicate};
-use crate::analysis::fixed_point::{self, QueuedFactsMap};
+use super::fixed_point::{self, QueuedFactsMap};
+use crate::ir::{
+    BlockId, MokaIRMethod,
+    condition::{BranchGuard, Predicate},
+};
 
 mod analyzer;
 mod budget;
@@ -112,10 +115,11 @@ impl<P> PathCondition<P> {
     /// Boolean composition on a [`PathCondition`] does not minimize implicitly.
     ///
     /// ```
-    /// use mokapot::ir::{BranchGuard, expression::BooleanVariable, path_condition::{PathCondition, SolvingBudget}};
+    /// use mokapot::analysis::path_condition::{PathCondition, SolvingBudget};
+    /// use mokapot::ir::condition::{BranchGuard, Literal};
     ///
-    /// let positive = BranchGuard::from_literal(BooleanVariable::Positive("ready"));
-    /// let negative = BranchGuard::from_literal(BooleanVariable::Negative("ready"));
+    /// let positive = BranchGuard::from_literal(Literal::Positive("ready"));
+    /// let negative = BranchGuard::from_literal(Literal::Negative("ready"));
     /// let condition = (PathCondition::one() & positive) | (PathCondition::one() & negative);
     /// assert_eq!(condition.reduce_with_budget(SolvingBudget::default()), PathCondition::one());
     /// ```

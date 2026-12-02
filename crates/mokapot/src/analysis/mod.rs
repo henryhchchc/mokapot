@@ -8,6 +8,7 @@ use crate::jvm::Class;
 use crate::jvm::class_loader::{ClassNames, ClassPath, Error as ClassPathError};
 
 pub mod fixed_point;
+pub mod path_condition;
 pub mod type_hierarchy;
 
 /// A context for class resolution during analysis.

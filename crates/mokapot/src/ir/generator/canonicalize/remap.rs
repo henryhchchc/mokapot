@@ -1,10 +1,11 @@
 //! Rewrites the single IR value identity space during canonicalization.
 
 use crate::ir::{
-    BranchGuard, ControlTransfer, Operation, Terminator, ValueId,
+    ControlTransfer, Operation, Terminator, ValueId,
+    condition::{BranchGuard, PredicateOperand},
     expression::{
         ArrayOperation, Conversion, Expression, FieldAccess, InvocationKind, LockOperation,
-        MathOperation, PathValue,
+        MathOperation,
     },
 };
 
@@ -45,8 +46,8 @@ impl ControlTransfer<'_> {
         let Self::Conditional(guard) = self else {
             return;
         };
-        let remap_path_value = |value: &mut PathValue<'_>| {
-            if let PathValue::Variable(value) = value {
+        let remap_path_value = |value: &mut PredicateOperand<'_>| {
+            if let PredicateOperand::Value(value) = value {
                 remap_value(value, remap);
             }
         };

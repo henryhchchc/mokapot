@@ -1,56 +1,56 @@
 use derive_more::{Display, From};
 
-use super::{BooleanVariable, ValueId};
-use crate::jvm::ConstantVal;
+use super::Literal;
+use crate::{ir::ValueId, jvm::ConstantVal};
 
 /// A branch predicate over SSA values and JVM constants.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Display)]
 pub enum Predicate<'class> {
     /// The two arguments are equal.
     #[display("{_0} == {_1}")]
-    Equal(PathValue<'class>, PathValue<'class>),
+    Equal(PredicateOperand<'class>, PredicateOperand<'class>),
     /// The two arguments are not equal.
     #[display("{_0} != {_1}")]
-    NotEqual(PathValue<'class>, PathValue<'class>),
+    NotEqual(PredicateOperand<'class>, PredicateOperand<'class>),
     /// The first argument is less than the second.
     #[display("{_0} < {_1}")]
-    LessThan(PathValue<'class>, PathValue<'class>),
+    LessThan(PredicateOperand<'class>, PredicateOperand<'class>),
     /// The first argument is less than or equal to the second.
     #[display("{_0} <= {_1}")]
-    LessThanOrEqual(PathValue<'class>, PathValue<'class>),
+    LessThanOrEqual(PredicateOperand<'class>, PredicateOperand<'class>),
     /// The first argument is greater than the second.
     #[display("{_0} > {_1}")]
-    GreaterThan(PathValue<'class>, PathValue<'class>),
+    GreaterThan(PredicateOperand<'class>, PredicateOperand<'class>),
     /// The first argument is greater than or equal to the second.
     #[display("{_0} >= {_1}")]
-    GreaterThanOrEqual(PathValue<'class>, PathValue<'class>),
+    GreaterThanOrEqual(PredicateOperand<'class>, PredicateOperand<'class>),
     /// The argument is null.
     #[display("{_0} == null")]
-    IsNull(PathValue<'class>),
+    IsNull(PredicateOperand<'class>),
     /// The argument is not null.
     #[display("{_0} != null")]
-    IsNotNull(PathValue<'class>),
+    IsNotNull(PredicateOperand<'class>),
     /// The argument is zero.
     #[display("{_0} == 0")]
-    IsZero(PathValue<'class>),
+    IsZero(PredicateOperand<'class>),
     /// The argument is not zero.
     #[display("{_0} != 0")]
-    IsNonZero(PathValue<'class>),
+    IsNonZero(PredicateOperand<'class>),
     /// The argument is positive.
     #[display("{_0} > 0")]
-    IsPositive(PathValue<'class>),
+    IsPositive(PredicateOperand<'class>),
     /// The argument is negative.
     #[display("{_0} < 0")]
-    IsNegative(PathValue<'class>),
+    IsNegative(PredicateOperand<'class>),
     /// The argument is non-negative.
     #[display("{_0} >= 0")]
-    IsNonNegative(PathValue<'class>),
+    IsNonNegative(PredicateOperand<'class>),
     /// The argument is non-positive.
     #[display("{_0} <= 0")]
-    IsNonPositive(PathValue<'class>),
+    IsNonPositive(PredicateOperand<'class>),
 }
 
-impl BooleanVariable<Predicate<'_>> {
+impl Literal<Predicate<'_>> {
     pub(crate) fn canonicalize(self) -> Self {
         match self {
             Self::Positive(predicate) => predicate.into_canonical_literal(),
@@ -59,24 +59,24 @@ impl BooleanVariable<Predicate<'_>> {
     }
 }
 
-impl<'class> From<Predicate<'class>> for BooleanVariable<Predicate<'class>> {
+impl<'class> From<Predicate<'class>> for Literal<Predicate<'class>> {
     fn from(predicate: Predicate<'class>) -> Self {
         predicate.into_canonical_literal()
     }
 }
 
-/// An SSA value or constant in a path predicate.
+/// An SSA value or JVM constant used by a predicate.
 #[derive(Debug, PartialEq, Eq, Clone, Hash, Display, From)]
-pub enum PathValue<'class> {
+pub enum PredicateOperand<'class> {
     /// A value produced by the IR.
-    Variable(#[from] ValueId),
+    Value(#[from] ValueId),
     /// A JVM constant embedded in the condition.
     Constant(#[from] ConstantVal<'class>),
 }
 
 impl<'class> Predicate<'class> {
-    const fn into_canonical_literal(self) -> BooleanVariable<Self> {
-        use BooleanVariable::{Negative, Positive};
+    const fn into_canonical_literal(self) -> Literal<Self> {
+        use Literal::{Negative, Positive};
         use Predicate::{
             Equal, GreaterThan, GreaterThanOrEqual, IsNegative, IsNonNegative, IsNonPositive,
             IsNonZero, IsNotNull, IsNull, IsPositive, IsZero, LessThan, LessThanOrEqual, NotEqual,
@@ -100,7 +100,10 @@ impl<'class> Predicate<'class> {
         }
     }
 
-    pub(crate) fn for_each_value_mut(&mut self, mut visit: impl FnMut(&mut PathValue<'class>)) {
+    pub(crate) fn for_each_value_mut(
+        &mut self,
+        mut visit: impl FnMut(&mut PredicateOperand<'class>),
+    ) {
         use Predicate::{
             Equal, GreaterThan, GreaterThanOrEqual, IsNegative, IsNonNegative, IsNonPositive,
             IsNonZero, IsNotNull, IsNull, IsPositive, IsZero, LessThan, LessThanOrEqual, NotEqual,
@@ -131,31 +134,31 @@ mod tests {
     #[test]
     fn conversion_canonicalizes_comparison_and_complement_predicates() {
         let [x_id, y_id] = ids(0);
-        let x = PathValue::Variable(x_id);
-        let y = PathValue::Variable(y_id);
+        let x = PredicateOperand::Value(x_id);
+        let y = PredicateOperand::Value(y_id);
         assert_eq!(
-            BooleanVariable::from(Predicate::GreaterThan(x.clone(), y.clone())),
-            BooleanVariable::Positive(Predicate::LessThan(y.clone(), x.clone()))
+            Literal::from(Predicate::GreaterThan(x.clone(), y.clone())),
+            Literal::Positive(Predicate::LessThan(y.clone(), x.clone()))
         );
         assert_eq!(
-            BooleanVariable::from(Predicate::GreaterThanOrEqual(x.clone(), y.clone())),
-            BooleanVariable::Negative(Predicate::LessThan(x.clone(), y.clone()))
+            Literal::from(Predicate::GreaterThanOrEqual(x.clone(), y.clone())),
+            Literal::Negative(Predicate::LessThan(x.clone(), y.clone()))
         );
         assert_eq!(
-            BooleanVariable::from(Predicate::LessThanOrEqual(x.clone(), y.clone())),
-            BooleanVariable::Negative(Predicate::LessThan(y.clone(), x.clone()))
+            Literal::from(Predicate::LessThanOrEqual(x.clone(), y.clone())),
+            Literal::Negative(Predicate::LessThan(y.clone(), x.clone()))
         );
         assert_eq!(
-            BooleanVariable::from(Predicate::NotEqual(x.clone(), y.clone())),
-            BooleanVariable::Negative(Predicate::Equal(x.clone(), y.clone()))
+            Literal::from(Predicate::NotEqual(x.clone(), y.clone())),
+            Literal::Negative(Predicate::Equal(x.clone(), y.clone()))
         );
         assert_eq!(
-            BooleanVariable::from(Predicate::IsNonZero(x.clone())),
-            BooleanVariable::Negative(Predicate::IsZero(x.clone()))
+            Literal::from(Predicate::IsNonZero(x.clone())),
+            Literal::Negative(Predicate::IsZero(x.clone()))
         );
         assert_eq!(
-            BooleanVariable::from(Predicate::IsNotNull(x.clone())),
-            BooleanVariable::Negative(Predicate::IsNull(x.clone()))
+            Literal::from(Predicate::IsNotNull(x.clone())),
+            Literal::Negative(Predicate::IsNull(x.clone()))
         );
     }
 }

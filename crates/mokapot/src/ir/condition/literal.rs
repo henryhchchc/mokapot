@@ -4,28 +4,27 @@ use std::ops::Not;
 
 use derive_more::Display;
 
-/// A variable in a path condition: a positive or negative occurrence of a
-/// predicate.
+/// A positive or negative occurrence of a predicate.
 #[derive(Debug, PartialEq, Eq, Clone, Hash, Display)]
-pub enum BooleanVariable<P> {
-    /// A positive variable.
+pub enum Literal<P> {
+    /// An unnegated predicate.
     #[display("{_0}")]
     Positive(P),
-    /// A negative variable.
+    /// A negated predicate.
     #[display("~({_0})")]
     Negative(P),
 }
 
-impl<P> BooleanVariable<P> {
-    pub(crate) fn map<Q>(self, map: impl FnOnce(P) -> Q) -> BooleanVariable<Q> {
+impl<P> Literal<P> {
+    pub(crate) fn map<Q>(self, map: impl FnOnce(P) -> Q) -> Literal<Q> {
         match self {
-            Self::Positive(predicate) => BooleanVariable::Positive(map(predicate)),
-            Self::Negative(predicate) => BooleanVariable::Negative(map(predicate)),
+            Self::Positive(predicate) => Literal::Positive(map(predicate)),
+            Self::Negative(predicate) => Literal::Negative(map(predicate)),
         }
     }
 }
 
-impl<P> Not for BooleanVariable<P> {
+impl<P> Not for Literal<P> {
     type Output = Self;
 
     fn not(self) -> Self::Output {

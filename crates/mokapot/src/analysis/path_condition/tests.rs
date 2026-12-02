@@ -1,7 +1,7 @@
 use proptest::{collection::hash_set, prelude::*};
 
 use super::*;
-use crate::ir::expression::BooleanVariable;
+use crate::ir::condition::Literal;
 
 impl<P> PathCondition<P> {
     fn from_branch_guards(branch_guards: impl IntoIterator<Item = BranchGuard<P>>) -> Self
@@ -16,8 +16,8 @@ impl<P> PathCondition<P> {
 fn evaluate(cond: &PathCondition<u32>, value_map: &HashMap<u32, bool>) -> bool {
     cond.cover.cubes().any(|cube| {
         cube.literals().all(|it| match it {
-            BooleanVariable::Positive(id) => value_map[id],
-            BooleanVariable::Negative(id) => !value_map[id],
+            Literal::Positive(id) => value_map[id],
+            Literal::Negative(id) => !value_map[id],
         })
     })
 }
@@ -30,9 +30,9 @@ fn arb_branch_guard() -> impl Strategy<Value = BranchGuard<u32>> {
     hash_set(
         (0..PREDICATE_IDS, any::<bool>()).prop_map(|(predicate, negative)| {
             if negative {
-                BooleanVariable::Negative(predicate)
+                Literal::Negative(predicate)
             } else {
-                BooleanVariable::Positive(predicate)
+                Literal::Positive(predicate)
             }
         }),
         1..=PREDICATE_IDS as usize,
@@ -84,10 +84,7 @@ mod raw_structure {
 
     #[test]
     fn conjunction_eliminates_direct_contradictions() {
-        let guard = BranchGuard::from_iter([
-            BooleanVariable::Positive(1_u32),
-            BooleanVariable::Negative(1_u32),
-        ]);
+        let guard = BranchGuard::from_iter([Literal::Positive(1_u32), Literal::Negative(1_u32)]);
         let rhs = PathCondition::one() & guard;
         assert_eq!(rhs, PathCondition::zero());
     }
@@ -98,8 +95,8 @@ mod explicit_reduction {
 
     #[test]
     fn composition_defers_reduction_until_requested() {
-        let a = BooleanVariable::Positive(1_u32);
-        let b = BooleanVariable::Positive(2_u32);
+        let a = Literal::Positive(1_u32);
+        let b = Literal::Positive(2_u32);
         let structural = PathCondition::from_branch_guards([
             BranchGuard::from_iter([a.clone(), b.clone()]),
             BranchGuard::from_iter([a.clone(), !b]),
@@ -116,18 +113,15 @@ mod analyzer {
     use super::*;
 
     use crate::{
-        ir::{
-            ControlTransfer as Transfer, NumericalId,
-            expression::{Expression, Predicate},
-            test::prelude::*,
-        },
+        ir::{ControlTransfer as Transfer, expression::Expression, test::prelude::*},
         jvm::ConstantVal::{Integer, Null},
     };
 
     #[test]
     fn path_conditions_prune_contradictory_arms_at_block_locations() {
-        let condition = Predicate::IsZero(ValueId::from_raw(0).into());
-        let positive: BooleanVariable<Predicate> = condition.into();
+        let [value] = ids::<1, ValueId>(0);
+        let condition = Predicate::IsZero(value.into());
+        let positive: Literal<Predicate> = condition.into();
         let negative = !positive.clone();
         let [b0, b1, b2, b3] = ids(0);
         let taken = Transfer::Conditional(BranchGuard::from_literal(positive));
@@ -151,8 +145,9 @@ mod analyzer {
 
     #[test]
     fn exceptional_outcomes_preserve_the_incoming_path_condition() {
-        let condition = Predicate::IsZero(ValueId::from_raw(0).into());
-        let positive: BooleanVariable<Predicate> = condition.into();
+        let [value] = ids::<1, ValueId>(0);
+        let condition = Predicate::IsZero(value.into());
+        let positive: Literal<Predicate> = condition.into();
         let negative = !positive.clone();
         let [entry_id, tried, normal, handler, otherwise] = ids(0);
         let taken = Transfer::Conditional(BranchGuard::from_literal(positive));
@@ -185,7 +180,7 @@ mod analyzer {
         let [zero]: [ValueId; 1] = ids(0);
         let predicate = Predicate::IsZero(zero.into());
         let false_guard =
-            Transfer::Conditional(BranchGuard::from_literal(!BooleanVariable::from(predicate)));
+            Transfer::Conditional(BranchGuard::from_literal(!Literal::from(predicate)));
         let blocks = HashMap::from([
             bb(
                 entry,
@@ -233,9 +228,7 @@ mod analyzer {
                     arm(
                         impossible,
                         [],
-                        Transfer::Conditional(BranchGuard::from_literal(!BooleanVariable::from(
-                            second,
-                        ))),
+                        Transfer::Conditional(BranchGuard::from_literal(!Literal::from(second))),
                     ),
                     edge(reachable, []),
                 ),

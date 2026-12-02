@@ -5,7 +5,7 @@ use std::{
 };
 
 use super::{BranchGuard, SolvingBudget, cube::Cube, minimizer::BoundedMinimizer};
-use crate::ir::expression::BooleanVariable;
+use crate::ir::condition::Literal;
 
 #[derive(Debug, Clone, Default)]
 pub(super) struct Cover<P> {
@@ -109,10 +109,10 @@ impl<P> Cover<P> {
         // unconstrained predicate.
         let positive_branch = cube
             .clone()
-            .conjoin_literal(BooleanVariable::Positive(split_predicate.clone()));
+            .conjoin_literal(Literal::Positive(split_predicate.clone()));
         let negative_branch = cube
             .clone()
-            .conjoin_literal(BooleanVariable::Negative(split_predicate));
+            .conjoin_literal(Literal::Negative(split_predicate));
 
         match (positive_branch, negative_branch) {
             (Some(positive_branch), Some(negative_branch)) => {

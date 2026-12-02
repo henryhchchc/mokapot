@@ -10,7 +10,7 @@ use itertools::Itertools;
 use super::BranchGuard;
 use crate::{
     intrinsics::{HashUnordered, hashset_partial_order},
-    ir::expression::BooleanVariable,
+    ir::condition::Literal,
 };
 
 /// A normalized conjunction of literals.
@@ -93,20 +93,20 @@ impl<P> Cube<P> {
         self.negative.iter()
     }
 
-    pub(super) fn literals(&self) -> impl Iterator<Item = BooleanVariable<&P>> {
+    pub(super) fn literals(&self) -> impl Iterator<Item = Literal<&P>> {
         self.positive
             .iter()
-            .map(BooleanVariable::Positive)
-            .chain(self.negative.iter().map(BooleanVariable::Negative))
+            .map(Literal::Positive)
+            .chain(self.negative.iter().map(Literal::Negative))
     }
 
-    pub(super) fn insert(&mut self, literal: BooleanVariable<P>) -> InsertResult
+    pub(super) fn insert(&mut self, literal: Literal<P>) -> InsertResult
     where
         P: Hash + Eq,
     {
         let (present, opposite, predicate) = match literal {
-            BooleanVariable::Positive(predicate) => (&mut self.positive, &self.negative, predicate),
-            BooleanVariable::Negative(predicate) => (&mut self.negative, &self.positive, predicate),
+            Literal::Positive(predicate) => (&mut self.positive, &self.negative, predicate),
+            Literal::Negative(predicate) => (&mut self.negative, &self.positive, predicate),
         };
         if opposite.contains(&predicate) {
             InsertResult::Contradiction
@@ -117,7 +117,7 @@ impl<P> Cube<P> {
         }
     }
 
-    pub(super) fn conjoin_literal(mut self, literal: BooleanVariable<P>) -> Option<Self>
+    pub(super) fn conjoin_literal(mut self, literal: Literal<P>) -> Option<Self>
     where
         P: Hash + Eq,
     {
@@ -204,7 +204,7 @@ mod tests {
 
     #[test]
     fn insertion_detects_duplicate_literals_and_contradictions() {
-        use BooleanVariable::{Negative, Positive};
+        use Literal::{Negative, Positive};
         let mut cube = Cube::one();
         assert_eq!(cube.insert(Positive(1)), InsertResult::Inserted);
         assert_eq!(cube.insert(Positive(1)), InsertResult::Present);

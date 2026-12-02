@@ -5,9 +5,9 @@ use ValueCategory::{Category1, Category2};
 use super::Frame;
 use crate::{
     ir::{
-        BlockId, BranchGuard, ControlTransfer, ValueId,
-        expression::{BooleanVariable, PathValue, Predicate},
-        generator::data_flow::FrameError,
+        BlockId, ControlTransfer, ValueId,
+        condition::{BranchGuard, Literal, Predicate, PredicateOperand},
+        generator::lifting::FrameError,
     },
     jvm::{ConstantVal, code::Instruction},
     types::field_type::ValueCategory,
@@ -19,7 +19,7 @@ pub(super) fn branch_transfers(
     instruction: &Instruction,
     frame: &mut Frame,
 ) -> Result<(ControlTransfer<'static>, ControlTransfer<'static>), FrameError> {
-    let condition: BooleanVariable<Predicate> = pop_condition(frame, instruction)?.into();
+    let condition: Literal<Predicate> = pop_condition(frame, instruction)?.into();
     Ok((
         ControlTransfer::Conditional(BranchGuard::from_literal(condition.clone())),
         ControlTransfer::Conditional(BranchGuard::from_literal(!condition)),
@@ -33,7 +33,7 @@ pub(super) fn switch_selector(frame: &mut Frame) -> Result<ValueId, FrameError> 
 
 /// The transfer selected when `selector` matches `case`.
 pub(super) fn case_guard(selector: ValueId, case: i32) -> ControlTransfer<'static> {
-    ControlTransfer::Conditional(BranchGuard::from_literal(BooleanVariable::Positive(equal(
+    ControlTransfer::Conditional(BranchGuard::from_literal(Literal::Positive(equal(
         selector, case,
     ))))
 }
@@ -45,7 +45,7 @@ pub(super) fn default_guard(
 ) -> ControlTransfer<'static> {
     let branches = cases
         .iter()
-        .map(|&(case, _)| BooleanVariable::Negative(equal(selector, case)))
+        .map(|&(case, _)| Literal::Negative(equal(selector, case)))
         .collect();
     ControlTransfer::Conditional(branches)
 }
@@ -54,7 +54,7 @@ pub(super) fn default_guard(
 fn equal(selector: ValueId, case: i32) -> Predicate<'static> {
     Predicate::Equal(
         selector.into(),
-        PathValue::Constant(ConstantVal::Integer(case)),
+        PredicateOperand::Constant(ConstantVal::Integer(case)),
     )
 }
 

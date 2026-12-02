@@ -9,7 +9,7 @@ use crate::{
 };
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct FrameBlock<'class> {
+pub(super) struct FrameBlock<'class> {
     pub kind: BlockKind,
     pub operations: Vec<(ProgramCounter, Operation<'class>)>,
     pub terminator: FrameTerminator<'class>,
@@ -31,7 +31,7 @@ impl FrameBlock<'_> {
 
 /// One analyzed outgoing arm of a frame-carrying terminator.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) enum FrameArm<'class> {
+pub(super) enum FrameArm<'class> {
     /// A continuation into `target`, carrying the frame delivered there.
     Block {
         /// The destination block.

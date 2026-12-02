@@ -1,6 +1,7 @@
 //! Canonicalizes the provisional SSA produced by dataflow analysis.
 
 mod apply;
+mod remap;
 mod simplify;
 mod tarjan;
 

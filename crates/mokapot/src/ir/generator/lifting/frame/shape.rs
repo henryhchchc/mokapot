@@ -1,7 +1,8 @@
 use std::cmp::Ordering;
 
+use super::super::values::ValueIds;
 use super::Frame;
-use crate::{analysis::fixed_point::JoinSemiLattice, ir::generator::data_flow::values::ValueIds};
+use crate::analysis::fixed_point::JoinSemiLattice;
 
 /// The frame layout at a reachable block. Occupied slots all carry the same placeholder.
 #[derive(Debug, Clone, PartialEq, Eq)]

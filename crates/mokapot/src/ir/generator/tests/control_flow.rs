@@ -2,8 +2,8 @@ use super::*;
 use crate::jvm::ConstantPool;
 use crate::{
     ir::{
-        BranchGuard, ControlTransfer,
-        expression::{BooleanVariable, PathValue, Predicate},
+        ControlTransfer,
+        condition::{BranchGuard, Literal, Predicate, PredicateOperand},
     },
     jvm::ConstantVal,
 };
@@ -24,9 +24,9 @@ fn branch_preserves_taken_then_fallthrough_guards() {
     assert_eq!(branch.successors().count(), 2);
     let taken = branch.successors().next().unwrap().transfer().unwrap();
     let otherwise = branch.successors().nth(1).unwrap().transfer().unwrap();
-    let is_zero = Predicate::IsZero(PathValue::Variable(ir.parameters[0]));
-    let positive = BranchGuard::from_literal(BooleanVariable::Positive(is_zero.clone()));
-    let negative = BranchGuard::from_literal(BooleanVariable::Negative(is_zero));
+    let is_zero = Predicate::IsZero(PredicateOperand::Value(ir.parameters[0]));
+    let positive = BranchGuard::from_literal(Literal::Positive(is_zero.clone()));
+    let negative = BranchGuard::from_literal(Literal::Negative(is_zero));
     assert_eq!(taken, &ControlTransfer::Conditional(positive));
     assert_eq!(otherwise, &ControlTransfer::Conditional(negative));
     assert_eq!(entry_origin(&ir), Some(1.into()));
@@ -46,10 +46,10 @@ fn comparison_branch_preserves_operand_order() {
     let branch = &ir.block(ir.entry.block).unwrap().terminator;
 
     let (lhs, rhs) = (
-        PathValue::Variable(ir.parameters[0]),
-        PathValue::Variable(ir.parameters[1]),
+        PredicateOperand::Value(ir.parameters[0]),
+        PredicateOperand::Value(ir.parameters[1]),
     );
-    let predicate = BooleanVariable::Positive(Predicate::LessThan(lhs, rhs));
+    let predicate = Literal::Positive(Predicate::LessThan(lhs, rhs));
     let expected = ControlTransfer::Conditional(BranchGuard::from_literal(predicate));
 
     let taken = branch.successors().next().unwrap().transfer();
@@ -76,10 +76,10 @@ fn switches_preserve_ordered_parallel_arms_and_case_guards() {
         let fixture = method(body, "(I)V", vec![]);
         let ir = build(&fixture).unwrap();
         let switch = &ir.block(ir.entry.block).unwrap().terminator;
-        let match_value = PathValue::Variable(ir.parameters[0]);
+        let match_value = PredicateOperand::Value(ir.parameters[0]);
         let case_guard = |it| {
-            let case = PathValue::Constant(ConstantVal::Integer(it));
-            let predicate = BooleanVariable::Positive(Predicate::Equal(match_value.clone(), case));
+            let case = PredicateOperand::Constant(ConstantVal::Integer(it));
+            let predicate = Literal::Positive(Predicate::Equal(match_value.clone(), case));
             ControlTransfer::Conditional(BranchGuard::from_literal(predicate))
         };
 

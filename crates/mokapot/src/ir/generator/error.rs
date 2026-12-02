@@ -1,7 +1,7 @@
 use derive_more::Display;
 use thiserror::Error;
 
-use super::data_flow::FrameError;
+use super::lifting::FrameError;
 use crate::jvm::code::ProgramCounter;
 
 /// Why JVM bytecode cannot be converted to Moka IR.

@@ -1,17 +1,18 @@
-use super::BlockInterpreter;
+//! Fixed-point inference of reachable block-entry frame shapes.
+
+use super::{Frame, execution::BlockInterpreter, frame::FrameShape, values::ValueIds};
 use crate::{
     analysis::fixed_point::{self, DataflowProblem, FactsMap, QueuedFactsMap},
     ir::{
         BlockId,
         generator::{
             control_flow::Cfg,
-            data_flow::{Frame, frame::FrameShape, values::ValueIds},
             error::{Error, ErrorKind},
         },
     },
 };
 
-pub(crate) fn infer_shapes(cfg: &Cfg<'_>, entry: &Frame) -> Result<Vec<(BlockId, Frame)>, Error> {
+pub(super) fn infer_shapes(cfg: &Cfg<'_>, entry: &Frame) -> Result<Vec<(BlockId, Frame)>, Error> {
     let mut problem = FrameShapeProblem {
         cfg,
         entry_shape: FrameShape::of(entry.clone()),
