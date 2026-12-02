@@ -17,7 +17,7 @@ use mokapot::{
 #[global_allocator]
 static ALLOC: divan::AllocProfiler = divan::AllocProfiler::system();
 
-const PARSES_PER_BATCH: usize = 1_024;
+const PARSES_PER_BATCH: usize = 32_768;
 
 // Measure repeated parsing to amortize startup and cold-cache costs.
 fn bench_batch<T>(bencher: Bencher, bytes: usize, parse: impl Fn() -> T + Sync) {
