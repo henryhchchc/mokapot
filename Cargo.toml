@@ -24,7 +24,7 @@ proptest-derive = "0.9"
 simd_cesu8 = "1.2"
 smallvec = "1"
 thiserror = "2.0"
-walkdir = "2.5"
+walkdir = "3.0"
 zerocopy = { version = "0.8", features = ["derive"] }
 zip = { version = "9", default-features = false }
 
