@@ -202,10 +202,9 @@ mod tests {
             .resolve(&mut context)
         };
         let body = resolve(&[0x10, 42, 0x04, 0x60, 0xac]).unwrap();
-        let instructions: Vec<_> = body.instructions.into_iter().collect();
         assert_eq!(
-            instructions,
-            [
+            body.instructions.as_slice(),
+            &[
                 (0.into(), InstructionData::BiPush(42)),
                 (2.into(), InstructionData::IConst1),
                 (3.into(), InstructionData::IAdd),

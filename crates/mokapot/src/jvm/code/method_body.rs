@@ -1,7 +1,7 @@
 use crate::types::class_name::ClassName;
 
 use std::{
-    collections::{BTreeMap, HashMap},
+    collections::HashMap,
     fmt,
     iter::FusedIterator,
     ops::{Bound, Range, RangeBounds},
@@ -169,27 +169,6 @@ impl fmt::Debug for MethodBody<'_> {
 
 #[derive(Debug, Clone)]
 pub(crate) struct InstructionStorage<I>(Vec<(ProgramCounter, I)>);
-
-impl<I, T> From<T> for InstructionStorage<I>
-where
-    T: Into<BTreeMap<ProgramCounter, I>>,
-{
-    fn from(value: T) -> Self {
-        Self(value.into().into_iter().collect())
-    }
-}
-
-impl<I> IntoIterator for InstructionStorage<I> {
-    type Item = (ProgramCounter, I);
-
-    // TODO: Replace it with opaque type when it's stable.
-    //       See https://github.com/rust-lang/rust/issues/63063.
-    type IntoIter = std::vec::IntoIter<(ProgramCounter, I)>;
-
-    fn into_iter(self) -> Self::IntoIter {
-        self.0.into_iter()
-    }
-}
 
 impl<I> InstructionStorage<I> {
     pub(crate) fn as_slice(&self) -> &[(ProgramCounter, I)] {

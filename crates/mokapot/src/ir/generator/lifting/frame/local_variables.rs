@@ -153,6 +153,10 @@ impl LocalVariables {
         self.slots.len() == other.slots.len()
     }
 
+    pub(crate) fn slot_value(&self, index: usize) -> Option<&ValueId> {
+        self.slots.get(index).and_then(LocalSlot::value)
+    }
+
     pub(crate) fn slot_values(&self) -> impl Iterator<Item = Option<&ValueId>> {
         self.slots.iter().map(LocalSlot::value)
     }

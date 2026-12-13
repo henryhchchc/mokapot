@@ -71,17 +71,16 @@ impl<'instruction> ExitState<'instruction> {
         operations: &mut Vec<(ProgramCounter, Operation<'instruction>)>,
     ) -> Result<FrameTerminator<'instruction>, FrameError> {
         let operation = bytecode::lift_instruction(values, &self.instruction, &mut self.frame)?;
-        let has_exceptions = !exception_arms.is_empty();
-        let exceptional = self.exception_arms(values, exception_arms)?;
-        let normal = FrameArm::block(next, ControlTransfer::Unconditional, self.frame);
-        if !has_exceptions {
+        if exception_arms.is_empty() {
             if let Some(operation) = operation
                 && values.emits_ssa()
             {
                 operations.push((self.pc, operation));
             }
-            return Ok(FrameTerminator::Goto { target: normal });
+            return Ok(self.terminate_goto(next));
         }
+        let exceptional = self.exception_arms(values, exception_arms)?;
+        let normal = FrameArm::block(next, ControlTransfer::Unconditional, self.frame);
         let operation = operation.expect("a fallible instruction lifts an operation");
         Ok(FrameTerminator::Try {
             operation,

@@ -109,9 +109,7 @@ impl ParameterLayout {
         let locals = self.local_slots.iter().map(|&slot| {
             *frame
                 .locals
-                .slot_values()
-                .nth(slot)
-                .flatten()
+                .slot_value(slot)
                 .expect("each incoming frame supplies the target's usable locals")
         });
         let stack = frame.stack.values();
