@@ -1,13 +1,13 @@
 use std::collections::{HashMap, HashSet};
 
 use super::{InputsByParameter, Substitutions, tarjan::Tarjan};
-use crate::{intrinsics::Worklist, ir::ValueId};
+use crate::{intrinsics::QueuedMap, ir::ValueId};
 
 pub(super) struct ParameterSolver {
     inputs: InputsByParameter,
     substitutions: Substitutions,
     dependents: HashMap<ValueId, HashSet<ValueId>>,
-    worklist: Worklist<ValueId>,
+    worklist: QueuedMap<ValueId, ()>,
 }
 
 impl ParameterSolver {
@@ -20,9 +20,9 @@ impl ParameterSolver {
                 }
             }
         }
-        let mut worklist = Worklist::default();
+        let mut worklist = QueuedMap::default();
         for &parameter in inputs.keys() {
-            worklist.schedule(parameter);
+            worklist.insert_or_merge(parameter, (), |(), ()| false);
         }
         Self {
             inputs,
@@ -46,7 +46,7 @@ impl ParameterSolver {
     }
 
     fn eliminate_acyclic(&mut self) {
-        while let Some(parameter) = self.worklist.pop() {
+        while let Some((parameter, ())) = self.worklist.pop_front() {
             let Some(arguments) = self.inputs.get(&parameter) else {
                 continue;
             };
@@ -94,7 +94,7 @@ impl ParameterSolver {
         };
         affected.retain(|dependent| self.inputs.contains_key(dependent));
         for &dependent in &affected {
-            self.worklist.schedule(dependent);
+            self.worklist.insert_or_merge(dependent, (), |(), ()| false);
         }
         // Keep indirect users attached to the current representative. Merging
         // the smaller set into the larger bounds total movement of each user.

@@ -1,9 +1,10 @@
 use std::{
-    collections::{BTreeMap, HashMap, VecDeque},
+    collections::{BTreeMap, HashMap},
     hash::{BuildHasher, Hash},
 };
 
 use super::JoinSemiLattice;
+use crate::intrinsics::QueuedMap;
 
 /// The solver's fact map, doubling as the pending worklist.
 ///
@@ -12,7 +13,7 @@ use super::JoinSemiLattice;
 /// into the worklist. Facts move rather than clone.
 ///
 /// Implemented for [`BTreeMap`] (`L: Ord`), [`HashMap`] (`L: Hash + Eq`), and
-/// [`QueuedFactsMap`] (`L: Hash + Eq + Clone`).
+/// [`QueuedMap`] (`L: Hash + Eq + Clone`).
 ///
 /// [`pop_one`]: FactsMap::pop_one
 pub trait FactsMap<L, F>: Default {
@@ -102,26 +103,7 @@ where
     }
 }
 
-/// A [`FactsMap`] that dequeues in first-enqueued order.
-///
-/// An unordered map picks an arbitrary key, making the work spent reaching the
-/// fixed point depend on iteration order; the queue costs a clone per location.
-#[derive(Debug)]
-pub struct QueuedFactsMap<L, F> {
-    entries: HashMap<L, F>,
-    order: VecDeque<L>,
-}
-
-impl<L, F> Default for QueuedFactsMap<L, F> {
-    fn default() -> Self {
-        Self {
-            entries: HashMap::new(),
-            order: VecDeque::new(),
-        }
-    }
-}
-
-impl<L, F> FactsMap<L, F> for QueuedFactsMap<L, F>
+impl<L, F> FactsMap<L, F> for QueuedMap<L, F>
 where
     L: Hash + Eq + Clone,
 {
@@ -129,45 +111,11 @@ where
     where
         F: JoinSemiLattice,
     {
-        use std::collections::hash_map::Entry;
-        let entry = match self.entries.entry(location) {
-            Entry::Vacant(entry) => {
-                self.order.push_back(entry.key().clone());
-                entry.insert_entry(fact)
-            }
-            Entry::Occupied(mut entry) => {
-                if !entry.get_mut().join_assign(fact) {
-                    return None;
-                }
-                entry
-            }
-        };
-        // SAFETY: `entry` borrows `self.entries`, so its key and value outlive
-        // the returned references.
-        Some(unsafe {
-            (
-                std::mem::transmute::<&L, &L>(entry.key()),
-                std::mem::transmute::<&F, &F>(entry.get()),
-            )
-        })
+        self.insert_or_merge(location, fact, F::join_assign)
     }
 
     fn pop_one(&mut self) -> Option<(L, F)> {
-        while let Some(location) = self.order.pop_front() {
-            if let Some(fact) = self.entries.remove(&location) {
-                return Some((location, fact));
-            }
-        }
-        None
-    }
-}
-
-impl<L, F> IntoIterator for QueuedFactsMap<L, F> {
-    type IntoIter = std::collections::hash_map::IntoIter<L, F>;
-    type Item = (L, F);
-
-    fn into_iter(self) -> Self::IntoIter {
-        self.entries.into_iter()
+        self.pop_front()
     }
 }
 
@@ -181,7 +129,7 @@ mod tests {
     fn maps_insert_join_coalesce_and_pop_exact_entries() {
         assert_facts_map::<BTreeMap<u8, TestSet>>();
         assert_facts_map::<HashMap<u8, TestSet>>();
-        assert_facts_map::<QueuedFactsMap<u8, TestSet>>();
+        assert_facts_map::<QueuedMap<u8, TestSet>>();
     }
 
     fn assert_facts_map<M>()
@@ -208,11 +156,13 @@ mod tests {
     }
 
     #[test]
-    fn queued_map_pops_in_insertion_order() {
-        let mut queued = QueuedFactsMap::default();
+    fn joining_a_pending_fact_preserves_queue_order() {
+        let mut queued = QueuedMap::default();
         queued.insert_or_join(2, TestSet::default());
         queued.insert_or_join(1, TestSet::default());
-        assert_eq!(queued.pop_one().unwrap().0, 2);
+        queued.insert_or_join(2, TestSet::from([3]));
+        assert_eq!(queued.pop_one(), Some((2, TestSet::from([3]))));
         assert_eq!(queued.pop_one().unwrap().0, 1);
+        assert_eq!(queued.pop_one(), None);
     }
 }

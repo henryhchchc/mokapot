@@ -12,12 +12,12 @@ use std::{
 mod hash;
 mod iter;
 mod macros;
-mod worklist;
+mod queued_map;
 
 pub(crate) use hash::HashUnordered;
 pub(crate) use iter::ExactSizeIteratorExt;
 pub(crate) use macros::see_jvm_spec;
-pub(crate) use worklist::Worklist;
+pub use queued_map::QueuedMap;
 
 /// Gets the discriminant of an enum.
 ///

@@ -58,7 +58,8 @@ mod solve;
 #[cfg(test)]
 mod tests;
 
-pub use facts_map::{FactsMap, QueuedFactsMap};
+pub use crate::intrinsics::QueuedMap;
+pub use facts_map::FactsMap;
 pub use lattice::JoinSemiLattice;
 pub use problem::DataflowProblem;
 pub use solve::solve;

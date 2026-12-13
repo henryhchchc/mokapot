@@ -9,7 +9,7 @@ use std::{
 
 use itertools::Itertools;
 
-use super::fixed_point::{self, QueuedFactsMap};
+use super::fixed_point::{self, QueuedMap};
 use crate::ir::{
     BlockId, MokaIRMethod,
     condition::{BranchGuard, Predicate},
@@ -49,7 +49,7 @@ impl<'class> PathCondition<Predicate<'class>> {
     ) -> HashMap<BlockId, Self> {
         let mut problem = analyzer::PathConditionProblem::new(method, budget);
         // Visit blocks in successor order so worklist behavior is stable.
-        let Ok(path_conditions): Result<QueuedFactsMap<BlockId, _>, _> =
+        let Ok(path_conditions): Result<QueuedMap<BlockId, _>, _> =
             fixed_point::solve(&mut problem);
         path_conditions
             .into_iter()

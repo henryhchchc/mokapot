@@ -2,7 +2,7 @@
 
 use super::{Frame, execution::BlockInterpreter, frame::FrameShape, values::ValueIds};
 use crate::{
-    analysis::fixed_point::{self, DataflowProblem, FactsMap, QueuedFactsMap},
+    analysis::fixed_point::{self, DataflowProblem, FactsMap, QueuedMap},
     ir::{
         BlockId,
         generator::{
@@ -17,7 +17,7 @@ pub(super) fn infer_shapes(cfg: &Cfg<'_>, entry: &Frame) -> Result<Vec<(BlockId,
         cfg,
         entry_shape: FrameShape::of(entry.clone()),
     };
-    let mut shapes: QueuedFactsMap<_, _> = fixed_point::solve(&mut problem)?;
+    let mut shapes: QueuedMap<_, _> = fixed_point::solve(&mut problem)?;
     let mut inputs = Vec::with_capacity(cfg.block_count());
     while let Some((id, shape)) = shapes.pop_one() {
         let FrameShape::Valid(frame) = shape else {
