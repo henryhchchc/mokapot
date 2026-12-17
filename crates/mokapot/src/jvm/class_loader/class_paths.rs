@@ -15,7 +15,7 @@ use std::{
 use zip::{ZipArchive, result::ZipError};
 
 use super::{ClassNames, ClassPath, Error};
-use crate::{jvm::Class, types::class_name::ClassName};
+use crate::types::class_name::ClassName;
 
 /// A class path that does nothing.
 ///
@@ -30,8 +30,8 @@ impl NopClassPath {
 }
 
 impl ClassPath for NopClassPath {
-    fn find_class(&self, _class_name: &ClassName) -> Result<Class, Error> {
-        Err(Error::NotFound)
+    fn read_class(&self, class_name: &ClassName) -> Result<Vec<u8>, Error> {
+        Err(Error::NotFound(class_name.clone()))
     }
 }
 
@@ -48,18 +48,16 @@ pub struct DirectoryClassPath {
 }
 
 impl ClassPath for DirectoryClassPath {
-    fn find_class(&self, class_name: &ClassName) -> Result<Class, Error> {
-        let class_name = class_name
+    fn read_class(&self, class_name: &ClassName) -> Result<Vec<u8>, Error> {
+        let name = class_name
             .as_java_str()
             .to_str()
             .map_err(|error| io::Error::new(ErrorKind::InvalidInput, error))?;
-        let class_file_path = self.directory.join(&*class_name).with_extension("class");
+        let class_file_path = self.directory.join(&*name).with_extension("class");
         if class_file_path.exists() {
-            let bytes = std::fs::read(class_file_path)?;
-            let class = Class::from_bytes(&bytes)?;
-            Ok(class)
+            Ok(std::fs::read(class_file_path)?)
         } else {
-            Err(Error::NotFound)
+            Err(Error::NotFound(class_name.clone()))
         }
     }
 }
@@ -116,27 +114,28 @@ impl JarClassPath {
 
 #[cfg(feature = "jar")]
 impl ClassPath for JarClassPath {
-    fn find_class(&self, class_name: &ClassName) -> Result<Class, Error> {
-        let class_name = class_name
+    fn read_class(&self, class_name: &ClassName) -> Result<Vec<u8>, Error> {
+        let name = class_name
             .as_java_str()
             .to_str()
             .map_err(|error| io::Error::new(ErrorKind::InvalidInput, error))?;
         let jar_file = File::open(&self.jar_file)?;
         let jar_reader = BufReader::new(jar_file);
         let mut jar_archive = ZipArchive::new(jar_reader).map_err(|e| match e {
-            ZipError::Io(io_err) => Error::IO(io_err),
+            ZipError::Io(io_err) => Error::Io(io_err),
             e => Error::Other(Box::new(e)),
         })?;
-        let mut class_file = jar_archive
-            .by_name(&format!("{class_name}.class"))
-            .map_err(|e| match e {
-                ZipError::FileNotFound => Error::NotFound,
-                ZipError::Io(io_err) => Error::IO(io_err),
-                e => Error::Other(Box::new(e)),
-            })?;
+        let mut class_file =
+            jar_archive
+                .by_name(&format!("{name}.class"))
+                .map_err(|e| match e {
+                    ZipError::FileNotFound => Error::NotFound(class_name.clone()),
+                    ZipError::Io(io_err) => Error::Io(io_err),
+                    e => Error::Other(Box::new(e)),
+                })?;
         let mut bytes = Vec::new();
         class_file.read_to_end(&mut bytes)?;
-        Class::from_bytes(&bytes).map_err(Into::into)
+        Ok(bytes)
     }
 }
 
@@ -146,7 +145,7 @@ impl ClassNames for JarClassPath {
         let jar_file = File::open(&self.jar_file)?;
         let jar_reader = BufReader::new(jar_file);
         let jar_archive = ZipArchive::new(jar_reader).map_err(|error| match error {
-            ZipError::Io(error) => Error::IO(error),
+            ZipError::Io(error) => Error::Io(error),
             error => Error::Other(Box::new(error)),
         })?;
         let mut names = HashSet::new();
@@ -170,8 +169,8 @@ mod tests {
     fn directory_class_path_reports_absent_class() {
         let path = concat!(env!("CARGO_MANIFEST_DIR"), "/Cargo.toml");
         let result =
-            DirectoryClassPath::new(path).find_class(&"org/pkg/MyAbsentClass".parse().unwrap());
-        assert!(matches!(result, Err(Error::NotFound)));
+            DirectoryClassPath::new(path).read_class(&"org/pkg/MyAbsentClass".parse().unwrap());
+        assert!(matches!(result, Err(Error::NotFound(name)) if name == "org/pkg/MyAbsentClass"));
     }
 
     #[cfg(feature = "jar")]
@@ -179,7 +178,7 @@ mod tests {
     fn jar_class_path_rejects_non_jar_file() {
         let path = concat!(env!("CARGO_MANIFEST_DIR"), "/Cargo.toml");
         let result =
-            JarClassPath::new(path).find_class(&"org/mokapot/test/MyClass".parse().unwrap());
+            JarClassPath::new(path).read_class(&"org/mokapot/test/MyClass".parse().unwrap());
         assert!(matches!(result, Err(Error::Other(_))));
     }
 }

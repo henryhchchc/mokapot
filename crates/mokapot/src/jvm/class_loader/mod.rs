@@ -15,26 +15,26 @@ pub struct ClassLoader<P> {
 #[derive(thiserror::Error, Debug)]
 pub enum Error {
     /// The class could not be found.
-    #[error("Class not found")]
-    NotFound,
+    #[error("Class not found: {0}")]
+    NotFound(ClassName),
     /// Error occurred while parsing the class bytes.
     #[error("Error parsing class bytes: {0}")]
     Malformed(#[from] super::errors::ParseError),
     /// Error occurred while reading the class bytes or locating the class file.
     #[error("IO error: {0}")]
-    IO(#[from] std::io::Error),
+    Io(#[from] std::io::Error),
     /// Other error occurred.
     #[error("Cause: {0}")]
     Other(#[from] Box<dyn std::error::Error + Send + Sync>),
 }
 
-/// A class path that can be searched for classes.
+/// A class path that can be searched for class files.
 pub trait ClassPath {
-    /// Find a class by its name in JVM internal form.
+    /// Reads the class file bytes of a class by its name in JVM internal form.
     ///
     /// # Errors
-    /// See [`Error`].
-    fn find_class(&self, class_name: &ClassName) -> Result<Class, Error>;
+    /// Returns [`Error::NotFound`] if this class path does not contain the class.
+    fn read_class(&self, class_name: &ClassName) -> Result<Vec<u8>, Error>;
 }
 
 /// A class path that can enumerate its class names.
@@ -51,13 +51,13 @@ where
     T: Deref,
     <T as Deref>::Target: ClassPath,
 {
-    fn find_class(&self, class_name: &ClassName) -> Result<Class, Error> {
-        self.deref().find_class(class_name)
+    fn read_class(&self, class_name: &ClassName) -> Result<Vec<u8>, Error> {
+        self.deref().read_class(class_name)
     }
 }
 
 impl<P> ClassLoader<P> {
-    /// Create a new class loader with the given class paths.
+    /// Loads a class from the first class path that contains it.
     ///
     /// # Errors
     /// See [`Error`].
@@ -66,13 +66,13 @@ impl<P> ClassLoader<P> {
         P: ClassPath,
     {
         for class_path in &self.class_path {
-            match class_path.find_class(class_name) {
-                Ok(class) => return Ok(class),
-                Err(Error::NotFound) => {}
+            match class_path.read_class(class_name) {
+                Ok(bytes) => return Ok(Class::from_bytes(&bytes)?),
+                Err(Error::NotFound(_)) => {}
                 Err(err) => return Err(err),
             }
         }
-        Err(Error::NotFound)
+        Err(Error::NotFound(class_name.clone()))
     }
 
     /// Create a new class loader with the given class paths.

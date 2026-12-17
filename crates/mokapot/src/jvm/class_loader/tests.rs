@@ -3,14 +3,15 @@ use crate::types::class_name::ClassName;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use super::*;
+use crate::ir::test::prelude::object_class_bytes;
 
 #[test]
 fn loader_exhausts_class_paths_after_not_found() {
     struct Missing<'a>(&'a AtomicUsize);
     impl ClassPath for Missing<'_> {
-        fn find_class(&self, _: &ClassName) -> Result<Class, Error> {
+        fn read_class(&self, name: &ClassName) -> Result<Vec<u8>, Error> {
             self.0.fetch_add(1, Ordering::Relaxed);
-            Err(Error::NotFound)
+            Err(Error::NotFound(name.clone()))
         }
     }
     let missing_calls = AtomicUsize::new(0);
@@ -20,7 +21,7 @@ fn loader_exhausts_class_paths_after_not_found() {
         Box::new(Missing(&second_calls)),
     ]);
     let name = "org/mokapot/test/MyClass".parse().unwrap();
-    assert!(matches!(loader.load_class(&name), Err(Error::NotFound)));
+    assert!(matches!(loader.load_class(&name), Err(Error::NotFound(missing)) if missing == name));
     assert_eq!(missing_calls.load(Ordering::Relaxed), 1);
     assert_eq!(second_calls.load(Ordering::Relaxed), 1);
 }
@@ -29,7 +30,7 @@ fn loader_exhausts_class_paths_after_not_found() {
 fn loader_propagates_non_not_found_errors() {
     struct Failure;
     impl ClassPath for Failure {
-        fn find_class(&self, _: &ClassName) -> Result<Class, Error> {
+        fn read_class(&self, _: &ClassName) -> Result<Vec<u8>, Error> {
             Err(Error::Other("failure".into()))
         }
     }
@@ -52,11 +53,9 @@ struct MockClassPath<'a> {
 }
 
 impl ClassPath for MockClassPath<'_> {
-    fn find_class(&self, name: &ClassName) -> Result<Class, Error> {
+    fn read_class(&self, _: &ClassName) -> Result<Vec<u8>, Error> {
         self.counter.fetch_add(1, Ordering::Relaxed);
-        let mut class = Class::default();
-        class.name = class.constant_pool.insert_class_name(name.clone());
-        Ok(class)
+        Ok(object_class_bytes())
     }
 }
 
@@ -64,7 +63,7 @@ impl ClassPath for MockClassPath<'_> {
 fn caching_class_loader_load_once() {
     let counter = AtomicUsize::new(0);
     let loader = CachingClassLoader::from(ClassLoader::new([MockClassPath { counter: &counter }]));
-    let name: ClassName = "org/mokapot/test/MyClass".parse().unwrap();
+    let name: ClassName = "java/lang/Object".parse().unwrap();
     std::thread::scope(|scope| {
         let handles: Vec<_> = (0..4)
             .map(|_| {

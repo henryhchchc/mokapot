@@ -33,6 +33,6 @@ fn jar_class_path_not_found() {
     let loader = ClassLoader::new([JarClassPath::new(support::jar_path())]);
     assert!(matches!(
         loader.load_class(&"org/mokapot/test/Missing".parse().unwrap()),
-        Err(Error::NotFound)
+        Err(Error::NotFound(_))
     ));
 }

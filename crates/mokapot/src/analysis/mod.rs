@@ -73,7 +73,8 @@ where
     for cp in class_path {
         for name in cp.class_names().map_err(InitError::Discovery)? {
             let class = cp
-                .find_class(&name)
+                .read_class(&name)
+                .and_then(|bytes| Ok(Class::from_bytes(&bytes)?))
                 .map_err(|source| InitError::Load { name, source })?;
             classes.insert(class.name().clone(), class);
         }
@@ -121,8 +122,8 @@ mod tests {
     }
 
     impl ClassPath for MissingClass {
-        fn find_class(&self, _: &ClassName) -> Result<Class, ClassPathError> {
-            Err(ClassPathError::NotFound)
+        fn read_class(&self, name: &ClassName) -> Result<Vec<u8>, ClassPathError> {
+            Err(ClassPathError::NotFound(name.clone()))
         }
     }
 
@@ -130,7 +131,7 @@ mod tests {
     fn context_reports_class_loading_failure() {
         let result = ResolutionContext::new([MissingClass], NopClassPath::EMPTY);
         assert!(
-            matches!(result, Err(InitError::Load { name, source: ClassPathError::NotFound }) if name == "example/Missing")
+            matches!(result, Err(InitError::Load { name, source: ClassPathError::NotFound(_) }) if name == "example/Missing")
         );
     }
 
