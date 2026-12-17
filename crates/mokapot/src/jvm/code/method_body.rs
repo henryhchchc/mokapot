@@ -562,7 +562,7 @@ pub enum VerificationType<'class> {
     ObjectVariable(&'class ReferenceType),
     /// Indicates that the local variable has the verification type `uninitialized` with the given offset.
     UninitializedVariable {
-        /// The location of the [`Instruction::New`] that created the object.
+        /// The location of the [`Instruction::New`](super::Instruction::New) that created the object.
         offset: ProgramCounter,
     },
     /// Indicates that the local variable has the verification type `long`.
