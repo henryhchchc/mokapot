@@ -117,6 +117,28 @@ impl MethodHndl<'_> {
     }
 }
 
+impl std::fmt::Display for MethodHndl<'_> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::RefGetField(field) => write!(f, "REF_getField {field}"),
+            Self::RefGetStatic(field) => write!(f, "REF_getStatic {field}"),
+            Self::RefPutField(field) => write!(f, "REF_putField {field}"),
+            Self::RefPutStatic(field) => write!(f, "REF_putStatic {field}"),
+            Self::RefInvokeVirtual(method) => write!(f, "REF_invokeVirtual {method}"),
+            Self::RefInvokeStatic(method) => write!(f, "REF_invokeStatic {method}"),
+            Self::RefInvokeSpecial(method) => write!(f, "REF_invokeSpecial {method}"),
+            Self::RefNewInvokeSpecial(method) => write!(f, "REF_newInvokeSpecial {method}"),
+            Self::RefInvokeInterface(method) => write!(f, "REF_invokeInterface {method}"),
+        }
+    }
+}
+
+impl std::fmt::Display for MethodHandle {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        self.as_borrowed().fmt(f)
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum MethodHandleData {
     GetField(FieldRefId),

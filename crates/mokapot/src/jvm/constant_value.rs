@@ -11,7 +11,8 @@ use super::{
 use crate::{
     intrinsics::see_jvm_spec,
     types::{
-        field_type::FieldType, method_descriptor::MethodDescriptor, reference_type::ReferenceType,
+        Descriptor, field_type::FieldType, method_descriptor::MethodDescriptor,
+        reference_type::ReferenceType,
     },
 };
 
@@ -36,16 +37,16 @@ pub enum ConstantValue {
     #[display("double({_0})")]
     Double(f64),
     /// A string literal.
-    #[display("{_0}")]
+    #[display("{_0:?}")]
     String(JavaString),
     /// A class literal.
     #[display("{_0}.class")]
     Class(ReferenceType),
     /// A method handle.
-    #[display("{_0:?}")]
+    #[display("MethodHandle({_0})")]
     Handle(MethodHandle),
     /// A method type.
-    #[display("{_0:?}")]
+    #[display("MethodType({})", _0.descriptor())]
     MethodType(MethodDescriptor),
     /// A dynamic constant.
     #[display("Dynamic({bootstrap_method_index}, {name}, {field_type})")]
@@ -79,16 +80,16 @@ pub enum ConstantVal<'pool> {
     #[display("double({_0})")]
     Double(f64),
     /// A string literal.
-    #[display("{_0}")]
+    #[display("{_0:?}")]
     String(&'pool JavaStr),
     /// A class literal.
     #[display("{_0}.class")]
     Class(&'pool ReferenceType),
     /// A method handle.
-    #[display("{_0:?}")]
+    #[display("MethodHandle({_0})")]
     Handle(MethodHndl<'pool>),
     /// A method type.
-    #[display("{_0:?}")]
+    #[display("MethodType({})", _0.descriptor())]
     MethodType(&'pool MethodDescriptor),
     /// A dynamic constant.
     #[display("Dynamic({bootstrap_method_index}, {name}, {field_type})")]
