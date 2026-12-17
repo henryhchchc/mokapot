@@ -165,7 +165,7 @@ impl<'class> Method<'class> {
 
     /// Returns a borrowed reference to this method.
     #[must_use]
-    pub fn as_ref(&self) -> MethodRef<'class> {
+    pub fn reference(&self) -> MethodRef<'class> {
         MethodRef {
             owner: self.class.reference_type(),
             name: self.name(),

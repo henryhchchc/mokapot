@@ -125,7 +125,7 @@ impl<'class> Field<'class> {
 
     /// Returns a borrowed reference to this field.
     #[must_use]
-    pub fn as_ref(&self) -> FieldRef<'class> {
+    pub fn reference(&self) -> FieldRef<'class> {
         FieldRef {
             owner: self.class.reference_type(),
             name: self.name(),
