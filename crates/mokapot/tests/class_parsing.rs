@@ -23,12 +23,12 @@ fn test_parse_my_class() {
     let bytes = support::class_bytes("org/mokapot/test/MyClass");
     let my_class = Class::from_bytes(&bytes).expect("Failed to parse class");
 
-    assert_eq!(class::Version::LATEST, my_class.version);
-    assert_eq!(0, my_class.version.minor());
-    assert!(!my_class.version.is_preview_enabled());
+    assert_eq!(class::Version::LATEST, my_class.version());
+    assert_eq!(0, my_class.version().minor());
+    assert!(!my_class.version().is_preview_enabled());
     assert_eq!(
         AccessFlags::PUBLIC | AccessFlags::SUPER,
-        my_class.access_flags
+        my_class.access_flags()
     );
     assert_eq!(my_class.name().as_java_str(), "org/mokapot/test/MyClass");
     let object: ClassName = "java/lang/Object".parse().unwrap();

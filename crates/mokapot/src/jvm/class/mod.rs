@@ -30,9 +30,9 @@ pub type Signature = super::JavaString;
 pub struct Class {
     pub(crate) constant_pool: super::ConstantPool,
     /// The version of the class file.
-    pub version: Version,
+    pub(crate) version: Version,
     /// The access modifiers of the class.
-    pub access_flags: AccessFlags,
+    pub(crate) access_flags: AccessFlags,
     /// The class or interface name in JVM internal form (e.g., `org/mokapot/jvm/Class`).
     pub(crate) name: super::constant_pool::ClassId,
     /// A reference to the superclass of the class.
@@ -52,7 +52,7 @@ pub struct Class {
     /// The outer class and method of the class.
     pub(crate) enclosing_method: Option<nesting::EnclosingMethodData>,
     /// The source debug extension.
-    pub source_debug_extension: Option<Box<[u8]>>,
+    pub(crate) source_debug_extension: Option<Box<[u8]>>,
     /// The annotations of the class.
     pub(crate) annotations: super::annotation::AnnotationsData<super::annotation::AnnotationData>,
     /// The type annotations of the class.
@@ -74,9 +74,9 @@ pub struct Class {
     /// The permitted subclasses of the class if the class is `sealed`.
     pub(crate) permitted_subclasses: Box<[super::constant_pool::ClassId]>,
     /// Indicates whether the class is synthesized by the compiler.
-    pub is_synthetic: bool,
+    pub(crate) is_synthetic: bool,
     /// Indicates whether the class is deprecated.
-    pub is_deprecated: bool,
+    pub(crate) is_deprecated: bool,
     /// The generic signature of the class.
     pub(crate) signature: Option<super::constant_pool::Utf8Id>,
     /// The record components of the class if the class is `record`.
@@ -197,6 +197,36 @@ impl Class {
     #[must_use]
     pub const fn type_annotations(&self) -> super::TypeAnnotations<'_> {
         super::TypeAnnotations::new(self, &self.type_annotations)
+    }
+
+    /// Returns the version of the class file.
+    #[must_use]
+    pub const fn version(&self) -> Version {
+        self.version
+    }
+
+    /// Returns the access modifiers of the class.
+    #[must_use]
+    pub const fn access_flags(&self) -> AccessFlags {
+        self.access_flags
+    }
+
+    /// Returns the source debug extension, if present.
+    #[must_use]
+    pub fn source_debug_extension(&self) -> Option<&[u8]> {
+        self.source_debug_extension.as_deref()
+    }
+
+    /// Checks if the class is synthesized by the compiler.
+    #[must_use]
+    pub const fn is_synthetic(&self) -> bool {
+        self.is_synthetic
+    }
+
+    /// Checks if the class is deprecated.
+    #[must_use]
+    pub const fn is_deprecated(&self) -> bool {
+        self.is_deprecated
     }
 
     /// Checks if the class is an interface.

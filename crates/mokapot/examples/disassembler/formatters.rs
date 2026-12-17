@@ -41,7 +41,7 @@ impl<'a> ClassFormatter<'a> {
     ///
     /// A space-separated string of access flag keywords
     pub fn format_access_flags(&self) -> String {
-        let flags = self.class.access_flags;
+        let flags = self.class.access_flags();
         let mut result = Vec::new();
 
         if flags.contains(class::AccessFlags::PUBLIC) {

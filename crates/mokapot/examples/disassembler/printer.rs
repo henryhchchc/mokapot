@@ -127,9 +127,9 @@ impl<'a> ClassPrinter<'a> {
     /// This information is useful for understanding the low-level
     /// representation of the class file.
     fn print_details(&self) {
-        println!("  minor version: {}", self.class.version.minor());
-        println!("  major version: {}", self.class.version.major());
-        println!("  flags: {:#06x}", self.class.access_flags.bits());
+        println!("  minor version: {}", self.class.version().minor());
+        println!("  major version: {}", self.class.version().major());
+        println!("  flags: {:#06x}", self.class.access_flags().bits());
     }
 
     /// Prints information about a class field
