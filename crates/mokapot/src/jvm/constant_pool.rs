@@ -508,7 +508,11 @@ impl ConstantPool {
                 name_and_type,
             } => {
                 let (name, ty) = self.field_name_and_type(*name_and_type);
-                ConstantVal::Dynamic(*bootstrap_method_attr_index, name, ty)
+                ConstantVal::Dynamic {
+                    bootstrap_method_index: *bootstrap_method_attr_index,
+                    name,
+                    field_type: ty,
+                }
             }
             _ => return Err(entry.type_mismatch(index, "Loadable constant")),
         })

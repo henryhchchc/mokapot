@@ -121,8 +121,11 @@ fn member_views_resolve_owners_names_and_descriptors() {
     assert_eq!(bootstrap, 2);
     assert_eq!(dynamic_name, name);
     assert_eq!(descriptor.descriptor(), "(I[Ljava/lang/Object;)V");
-    let ConstantVal::Dynamic(bootstrap, dynamic_name, ty) =
-        pool.constant_value(pool.constant_value_id(pool_index(11)).unwrap())
+    let ConstantVal::Dynamic {
+        bootstrap_method_index: bootstrap,
+        name: dynamic_name,
+        field_type: ty,
+    } = pool.constant_value(pool.constant_value_id(pool_index(11)).unwrap())
     else {
         panic!("expected dynamic constant");
     };
@@ -417,7 +420,10 @@ fn forward_references_resolve_typed_values_and_keep_indices() {
     );
     assert!(matches!(
         pool.constant_value(pool.constant_value_id(pool_index(10)).unwrap()),
-        ConstantVal::Dynamic(3, _, _)
+        ConstantVal::Dynamic {
+            bootstrap_method_index: 3,
+            ..
+        }
     ));
     assert_eq!(
         pool.invoke_dynamic(pool.invoke_dynamic_id(pool_index(11)).unwrap())

@@ -48,9 +48,15 @@ pub enum ConstantValue {
     #[display("{_0:?}")]
     MethodType(MethodDescriptor),
     /// A dynamic constant.
-    // TODO: Extract the BSM from constant pool
-    #[display("Dynamic({_0}, {_1}, {_2})")]
-    Dynamic(u16, JavaString, FieldType),
+    #[display("Dynamic({bootstrap_method_index}, {name}, {field_type})")]
+    Dynamic {
+        /// The index into [`Class::bootstrap_methods`](super::Class::bootstrap_methods).
+        bootstrap_method_index: u16,
+        /// The name of the constant.
+        name: JavaString,
+        /// The type of the constant.
+        field_type: FieldType,
+    },
 }
 
 /// A borrowed compile-time constant value.
@@ -85,8 +91,15 @@ pub enum ConstantVal<'pool> {
     #[display("{_0:?}")]
     MethodType(&'pool MethodDescriptor),
     /// A dynamic constant.
-    #[display("Dynamic({_0}, {_1}, {_2})")]
-    Dynamic(u16, &'pool JavaStr, &'pool FieldType),
+    #[display("Dynamic({bootstrap_method_index}, {name}, {field_type})")]
+    Dynamic {
+        /// The index into [`Class::bootstrap_methods`](super::Class::bootstrap_methods).
+        bootstrap_method_index: u16,
+        /// The name of the constant.
+        name: &'pool JavaStr,
+        /// The type of the constant.
+        field_type: &'pool FieldType,
+    },
 }
 
 impl ConstantVal<'_> {
@@ -103,9 +116,15 @@ impl ConstantVal<'_> {
             ConstantVal::Class(value) => ConstantValue::Class(value.clone()),
             ConstantVal::Handle(value) => ConstantValue::Handle(value.into_owned()),
             ConstantVal::MethodType(value) => ConstantValue::MethodType(value.clone()),
-            ConstantVal::Dynamic(bootstrap, name, ty) => {
-                ConstantValue::Dynamic(bootstrap, name.to_owned(), ty.clone())
-            }
+            ConstantVal::Dynamic {
+                bootstrap_method_index,
+                name,
+                field_type,
+            } => ConstantValue::Dynamic {
+                bootstrap_method_index,
+                name: name.to_owned(),
+                field_type: field_type.clone(),
+            },
         }
     }
 }
@@ -124,9 +143,15 @@ impl ConstantValue {
             Self::Class(value) => ConstantVal::Class(value),
             Self::Handle(value) => ConstantVal::Handle(value.as_borrowed()),
             Self::MethodType(value) => ConstantVal::MethodType(value),
-            Self::Dynamic(bootstrap, name, ty) => {
-                ConstantVal::Dynamic(*bootstrap, name.as_java_str(), ty)
-            }
+            Self::Dynamic {
+                bootstrap_method_index,
+                name,
+                field_type,
+            } => ConstantVal::Dynamic {
+                bootstrap_method_index: *bootstrap_method_index,
+                name: name.as_java_str(),
+                field_type,
+            },
         }
     }
 }
@@ -165,8 +190,8 @@ impl PartialEq<Self> for ConstantVal<'_> {
             (Self::Class(lhs), Self::Class(rhs)) => lhs == rhs,
             (Self::Handle(lhs), Self::Handle(rhs)) => lhs == rhs,
             (Self::MethodType(lhs), Self::MethodType(rhs)) => lhs == rhs,
-            (Self::Dynamic(lhs0, lhs1, lhs2), Self::Dynamic(rhs0, rhs1, rhs2)) => {
-                lhs0 == rhs0 && lhs1 == rhs1 && lhs2 == rhs2
+            (lhs @ Self::Dynamic { .. }, rhs @ Self::Dynamic { .. }) => {
+                lhs.dynamic_parts() == rhs.dynamic_parts()
             }
             _ => false,
         }
@@ -193,8 +218,8 @@ impl PartialOrd for ConstantVal<'_> {
             (Self::Class(lhs), Self::Class(rhs)) if lhs == rhs => Some(Ordering::Equal),
             (Self::Handle(lhs), Self::Handle(rhs)) if lhs == rhs => Some(Ordering::Equal),
             (Self::MethodType(lhs), Self::MethodType(rhs)) if lhs == rhs => Some(Ordering::Equal),
-            (Self::Dynamic(lhs0, lhs1, lhs2), Self::Dynamic(rhs0, rhs1, rhs2))
-                if lhs0 == rhs0 && lhs1 == rhs1 && lhs2 == rhs2 =>
+            (lhs @ Self::Dynamic { .. }, rhs @ Self::Dynamic { .. })
+                if lhs.dynamic_parts() == rhs.dynamic_parts() =>
             {
                 Some(Ordering::Equal)
             }
@@ -204,6 +229,19 @@ impl PartialOrd for ConstantVal<'_> {
 }
 
 impl Eq for ConstantVal<'_> {}
+
+impl<'pool> ConstantVal<'pool> {
+    const fn dynamic_parts(&self) -> Option<(u16, &'pool JavaStr, &'pool FieldType)> {
+        match *self {
+            Self::Dynamic {
+                bootstrap_method_index,
+                name,
+                field_type,
+            } => Some((bootstrap_method_index, name, field_type)),
+            _ => None,
+        }
+    }
+}
 
 impl Hash for ConstantVal<'_> {
     fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
@@ -222,9 +260,7 @@ impl Hash for ConstantVal<'_> {
             Self::Class(v) => v.hash(state),
             Self::Handle(v) => v.hash(state),
             Self::MethodType(v) => v.hash(state),
-            Self::Dynamic(v0, v1, v2) => {
-                (v0, v1, v2).hash(state);
-            }
+            Self::Dynamic { .. } => self.dynamic_parts().hash(state),
         }
     }
 }
@@ -287,8 +323,16 @@ mod tests {
             ConstantVal::Double(f64::NAN),
             ConstantVal::Class(&class),
             ConstantVal::MethodType(&descriptor),
-            ConstantVal::Dynamic(1, name.as_java_str(), &ty),
-            ConstantVal::Dynamic(2, name.as_java_str(), &ty),
+            ConstantVal::Dynamic {
+                bootstrap_method_index: 1,
+                name: name.as_java_str(),
+                field_type: &ty,
+            },
+            ConstantVal::Dynamic {
+                bootstrap_method_index: 2,
+                name: name.as_java_str(),
+                field_type: &ty,
+            },
         ];
 
         check_partial_order(&views);
