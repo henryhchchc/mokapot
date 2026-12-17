@@ -79,7 +79,7 @@ impl fmt::Display for Expression<'_> {
                 }
                 write!(
                     f,
-                    "{}::{}({})",
+                    "{}.{}({})",
                     method.owner(),
                     method.name(),
                     args.iter().format(", ")

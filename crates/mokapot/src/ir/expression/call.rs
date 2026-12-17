@@ -36,10 +36,10 @@ mod tests {
     fn calls_display_dispatch_kind_and_receiver() {
         let [this, first, second] = ids(0);
         let method = method_ref("accept", "(IJ)V");
-        let static_call = "call static void java/lang/Object::accept(%1, %2)";
-        let virtual_call = "call virtual void %0@java/lang/Object::accept(%1, %2)";
-        let interface_call = "call interface void %0@java/lang/Object::accept(%1, %2)";
-        let special_call = "call special void %0@java/lang/Object::accept(%1, %2)";
+        let static_call = "call static void java/lang/Object.accept(%1, %2)";
+        let virtual_call = "call virtual void %0@java/lang/Object.accept(%1, %2)";
+        let interface_call = "call interface void %0@java/lang/Object.accept(%1, %2)";
+        let special_call = "call special void %0@java/lang/Object.accept(%1, %2)";
         for (kind, expected) in [
             (InvocationKind::Static, static_call),
             (InvocationKind::Virtual { this }, virtual_call),
