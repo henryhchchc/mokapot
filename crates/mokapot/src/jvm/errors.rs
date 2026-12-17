@@ -1,7 +1,6 @@
 //! Error handling for JVM class-file parsing.
 //!
-//! [`ParseError`] is a [`BytecodeError`] parameterized by [`ParseErrorKind`].
-//! Parsing errors can retain context describing where a failure occurred.
+//! [`ParseError`] carries a [`ParseErrorKind`] and context describing where a failure occurred.
 
 use derive_more::Display;
 
@@ -12,34 +11,36 @@ use std::{
     fmt::{self, Display},
 };
 
-/// A generic JVM bytecode error parameterized by its error kind.
-///
-/// [`ParseError`] specializes this struct with [`ParseErrorKind`].
+/// An error that occurs during parsing of a class file.
 #[derive(Debug)]
-pub struct BytecodeError<K> {
+pub struct ParseError {
     cause: Option<Box<dyn Error + Send + Sync>>,
-    kind: K,
+    kind: ParseErrorKind,
     #[cfg(debug_assertions)]
     backtrace: Backtrace,
 }
 
-impl<K> BytecodeError<K> {
-    /// Creates a new `BytecodeError` with the given cause and kind.
+impl ParseError {
+    /// Returns the kind of error.
     #[must_use]
-    pub fn new(cause: Box<dyn Error + Send + Sync>, kind: K) -> Self {
+    pub const fn kind(&self) -> ParseErrorKind {
+        self.kind
+    }
+
+    pub(crate) fn new(cause: Box<dyn Error + Send + Sync>, kind: ParseErrorKind) -> Self {
         Self {
             cause: Some(cause),
             ..Self::from_kind(kind)
         }
     }
 
-    /// Returns the kind of error.
-    #[must_use]
-    pub const fn kind(&self) -> K
-    where
-        K: Copy,
-    {
-        self.kind
+    pub(crate) fn from_kind(kind: ParseErrorKind) -> Self {
+        Self {
+            cause: None,
+            kind,
+            #[cfg(debug_assertions)]
+            backtrace: Backtrace::capture(),
+        }
     }
 
     pub(crate) fn add_context(mut self, message: impl fmt::Display) -> Self {
@@ -49,46 +50,7 @@ impl<K> BytecodeError<K> {
         }));
         self
     }
-    /// Creates an error described entirely by its kind.
-    #[must_use]
-    pub fn from_kind(kind: K) -> Self {
-        Self {
-            cause: None,
-            kind,
-            #[cfg(debug_assertions)]
-            backtrace: Backtrace::capture(),
-        }
-    }
-}
 
-impl<K: Display> Display for BytecodeError<K> {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        Display::fmt(&self.kind, f)?;
-        if let Some(cause) = &self.cause {
-            write!(f, ": {cause}")?;
-        }
-        #[cfg(debug_assertions)]
-        {
-            write!(f, "\nBacktrace: \n{}", self.backtrace)?;
-        }
-        Ok(())
-    }
-}
-
-impl<K: fmt::Debug + Display + Send + Sync + 'static> Error for BytecodeError<K> {
-    fn source(&self) -> Option<&(dyn Error + 'static)> {
-        self.cause.as_deref().map(|cause| cause as &dyn Error)
-    }
-}
-
-// ---------------------------------------------------------------------------
-// ParseError
-// ---------------------------------------------------------------------------
-
-/// An error that occurs during parsing of a class file.
-pub type ParseError = BytecodeError<ParseErrorKind>;
-
-impl BytecodeError<ParseErrorKind> {
     /// Creates a new `ParseError` with the given message, indicating a malformed class file.
     pub(crate) fn malform(message: impl fmt::Display) -> Self {
         Self::new(format!("{message}").into(), ParseErrorKind::Malformed)
@@ -103,6 +65,26 @@ impl BytecodeError<ParseErrorKind> {
 
     pub(crate) fn invalid_constant_pool_index(index: u16) -> Self {
         Self::from_kind(ParseErrorKind::InvalidConstantPoolIndex { index })
+    }
+}
+
+impl Display for ParseError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        Display::fmt(&self.kind, f)?;
+        if let Some(cause) = &self.cause {
+            write!(f, ": {cause}")?;
+        }
+        #[cfg(debug_assertions)]
+        {
+            write!(f, "\nBacktrace: \n{}", self.backtrace)?;
+        }
+        Ok(())
+    }
+}
+
+impl Error for ParseError {
+    fn source(&self) -> Option<&(dyn Error + 'static)> {
+        self.cause.as_deref().map(|cause| cause as &dyn Error)
     }
 }
 
@@ -185,7 +167,7 @@ pub enum ParseErrorKind {
 // ---------------------------------------------------------------------------
 
 /// Converts missing values and external errors into malformed-class errors.
-/// Use [`BytecodeError::add_context`] for an existing [`ParseError`] to retain its kind.
+/// Use [`ParseError::add_context`] for an existing [`ParseError`] to retain its kind.
 pub(crate) trait ParsingErrorContext {
     type Output;
 
