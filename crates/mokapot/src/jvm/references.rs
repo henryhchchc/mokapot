@@ -9,6 +9,7 @@ use super::{
 use crate::{
     intrinsics::see_jvm_spec,
     types::{
+        Descriptor,
         field_type::FieldType,
         method_descriptor::{MethodDescriptor, ReturnType},
         reference_type::ReferenceType,
@@ -43,7 +44,7 @@ impl FieldReference {
 /// A reference to a [`Method`].
 #[doc = see_jvm_spec!(4, 4, 2)]
 #[derive(Debug, PartialEq, Eq, Hash, Clone, Display)]
-#[display("{owner}::{name}")]
+#[display("{owner}.{name}{}", descriptor.descriptor())]
 pub struct MethodReference {
     /// The reference to the class or array type containing the method.
     pub owner: ReferenceType,
@@ -130,7 +131,7 @@ impl<'pool> FieldRef<'pool> {
 
 /// A borrowed symbolic method reference.
 #[derive(Debug, PartialEq, Eq, Hash, Clone, Copy, Display)]
-#[display("{owner}::{name}")]
+#[display("{owner}.{name}{}", descriptor.descriptor())]
 pub struct MethodRef<'pool> {
     pub(super) owner: &'pool ReferenceType,
     pub(super) name: &'pool JavaStr,
