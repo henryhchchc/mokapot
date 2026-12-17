@@ -7,7 +7,7 @@ use std::{
     ops::{Bound, Range, RangeBounds},
 };
 
-use super::{Instruction, InstructionData, InstructionList, ProgramCounter};
+use super::{InstructionData, InstructionList, ProgramCounter};
 use crate::{
     intrinsics::see_jvm_spec,
     jvm::{
@@ -131,12 +131,6 @@ impl<'class> MethodBody<'class> {
             .other_attributes
             .iter()
             .map(move |data| Attribute::new(self.class, data))
-    }
-
-    /// Returns the instruction at the given program counter.
-    #[must_use]
-    pub fn instruction_at(self, pc: ProgramCounter) -> Option<Instruction<'class>> {
-        self.instructions().get(pc)
     }
 }
 

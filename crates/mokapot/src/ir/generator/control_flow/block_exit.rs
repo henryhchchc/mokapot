@@ -181,7 +181,7 @@ mod tests {
             let instructions = [(0, switch), (10, InstructionData::Return)];
             let method = method(instructions, "()V", vec![]);
             let body = method.as_method().body().unwrap();
-            let instruction = body.instruction_at(0.into()).unwrap();
+            let instruction = body.instructions().get(0.into()).unwrap();
             assert_eq!(
                 BlockExit::of(body, 0.into(), Some(10.into()), &instruction),
                 Err(ErrorKind::InvalidTableSwitchRange)
@@ -200,7 +200,7 @@ mod tests {
         for instruction in instructions {
             let method = method([(0, instruction)], "()V", vec![]);
             let body = method.as_method().body().unwrap();
-            let view = body.instruction_at(0.into()).unwrap();
+            let view = body.instructions().get(0.into()).unwrap();
             assert_eq!(
                 BlockExit::of(body, 0.into(), None, &view),
                 Err(ErrorKind::UnsupportedLegacySubroutine)
