@@ -301,7 +301,7 @@ impl Version {
 
     /// Returns `true` if this class file is compiled with `--enable-preview`.
     #[must_use]
-    pub const fn is_preview_enabled(&self) -> bool {
+    pub const fn is_preview_enabled(self) -> bool {
         matches!(
             self,
             Self::Jdk12(true)
@@ -325,7 +325,7 @@ impl Version {
 
     /// Returns the major version of the class file.
     #[must_use]
-    pub const fn major(&self) -> u16 {
+    pub const fn major(self) -> u16 {
         match self {
             Self::Jdk1_1(_) => 45,
             Self::Jdk1_2(_) => 46,
@@ -359,13 +359,13 @@ impl Version {
 
     /// Returns the minor version of the class file.
     #[must_use]
-    pub const fn minor(&self) -> u16 {
+    pub const fn minor(self) -> u16 {
         #[allow(clippy::enum_glob_use)]
         use Version::*;
         match self {
             Jdk1_1(minor) | Jdk1_2(minor) | Jdk1_3(minor) | Jdk1_4(minor) | Jdk5(minor)
             | Jdk6(minor) | Jdk7(minor) | Jdk8(minor) | Jdk9(minor) | Jdk10(minor)
-            | Jdk11(minor) => *minor,
+            | Jdk11(minor) => minor,
             Jdk12(enable_preview)
             | Jdk13(enable_preview)
             | Jdk14(enable_preview)
@@ -382,7 +382,7 @@ impl Version {
             | Jdk25(enable_preview)
             | Jdk26(enable_preview)
             | Jdk27(enable_preview) => {
-                if *enable_preview {
+                if enable_preview {
                     u16::MAX
                 } else {
                     0

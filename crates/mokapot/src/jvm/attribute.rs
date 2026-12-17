@@ -24,19 +24,19 @@ impl<'class> Attribute<'class> {
 
     /// The class containing this attribute.
     #[must_use]
-    pub const fn owner(&self) -> &'class Class {
+    pub const fn owner(self) -> &'class Class {
         self.class
     }
 
     /// The attribute name.
     #[must_use]
-    pub fn name(&self) -> &'class JavaStr {
+    pub fn name(self) -> &'class JavaStr {
         self.class.constant_pool.utf8(self.data.name)
     }
 
     /// The attribute payload bytes.
     #[must_use]
-    pub fn bytes(&self) -> &'class [u8] {
+    pub fn bytes(self) -> &'class [u8] {
         &self.data.bytes
     }
 }

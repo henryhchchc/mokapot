@@ -95,19 +95,19 @@ pub struct Provide<'class> {
 impl<'class> Module<'class> {
     /// Returns the module name.
     #[must_use]
-    pub fn name(&self) -> &'class ModuleName {
+    pub fn name(self) -> &'class ModuleName {
         self.class.constant_pool.module_name(self.data.name)
     }
 
     /// Returns the module flags.
     #[must_use]
-    pub const fn flags(&self) -> Flags {
+    pub const fn flags(self) -> Flags {
         self.data.flags
     }
 
     /// Returns the module version, if present.
     #[must_use]
-    pub fn version(&self) -> Option<&'class JavaStr> {
+    pub fn version(self) -> Option<&'class JavaStr> {
         self.data
             .version
             .map(|id| self.class.constant_pool.utf8(id))
@@ -172,19 +172,19 @@ impl<'class> Module<'class> {
 impl<'class> Require<'class> {
     /// Returns the required module.
     #[must_use]
-    pub fn module(&self) -> &'class ModuleName {
+    pub fn module(self) -> &'class ModuleName {
         self.class.constant_pool.module_name(self.data.module)
     }
 
     /// Returns the require flags.
     #[must_use]
-    pub const fn flags(&self) -> RequireFlags {
+    pub const fn flags(self) -> RequireFlags {
         self.data.flags
     }
 
     /// Returns the required module's version, if present.
     #[must_use]
-    pub fn version(&self) -> Option<&'class JavaStr> {
+    pub fn version(self) -> Option<&'class JavaStr> {
         self.data
             .version
             .map(|id| self.class.constant_pool.utf8(id))
@@ -194,13 +194,13 @@ impl<'class> Require<'class> {
 impl<'class> Export<'class> {
     /// Returns the exported package.
     #[must_use]
-    pub fn package(&self) -> &'class PackageName {
+    pub fn package(self) -> &'class PackageName {
         self.class.constant_pool.package_name(self.data.package)
     }
 
     /// Returns the export flags.
     #[must_use]
-    pub const fn flags(&self) -> ExportFlags {
+    pub const fn flags(self) -> ExportFlags {
         self.data.flags
     }
 
@@ -219,13 +219,13 @@ impl<'class> Export<'class> {
 impl<'class> Open<'class> {
     /// Returns the opened package.
     #[must_use]
-    pub fn package(&self) -> &'class PackageName {
+    pub fn package(self) -> &'class PackageName {
         self.class.constant_pool.package_name(self.data.package)
     }
 
     /// Returns the open flags.
     #[must_use]
-    pub const fn flags(&self) -> OpenFlags {
+    pub const fn flags(self) -> OpenFlags {
         self.data.flags
     }
 
@@ -244,7 +244,7 @@ impl<'class> Open<'class> {
 impl<'class> Provide<'class> {
     /// Returns the service class.
     #[must_use]
-    pub fn service(&self) -> &'class ClassName {
+    pub fn service(self) -> &'class ClassName {
         self.class.constant_pool.class_name(self.data.service)
     }
 

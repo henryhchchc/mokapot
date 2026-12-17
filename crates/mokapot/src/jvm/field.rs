@@ -44,31 +44,31 @@ pub struct Field<'class> {
 impl<'class> Field<'class> {
     /// The class declaring this field.
     #[must_use]
-    pub const fn owner(&self) -> &'class Class {
+    pub const fn owner(self) -> &'class Class {
         self.class
     }
 
     /// The field access flags.
     #[must_use]
-    pub const fn access_flags(&self) -> AccessFlags {
+    pub const fn access_flags(self) -> AccessFlags {
         self.data.access_flags
     }
 
     /// The field name.
     #[must_use]
-    pub fn name(&self) -> &'class JavaStr {
+    pub fn name(self) -> &'class JavaStr {
         self.class.constant_pool.utf8(self.data.name)
     }
 
     /// The field type.
     #[must_use]
-    pub fn field_type(&self) -> &'class FieldType {
+    pub fn field_type(self) -> &'class FieldType {
         self.class.constant_pool.field_type(self.data.field_type)
     }
 
     /// The constant value, if present.
     #[must_use]
-    pub fn constant_value(&self) -> Option<ConstantVal<'class>> {
+    pub fn constant_value(self) -> Option<ConstantVal<'class>> {
         self.data
             .constant_value
             .map(|id| self.class.constant_pool.constant_value(id))
@@ -76,25 +76,25 @@ impl<'class> Field<'class> {
 
     /// Whether this field is static.
     #[must_use]
-    pub const fn is_static(&self) -> bool {
+    pub const fn is_static(self) -> bool {
         self.data.access_flags.contains(AccessFlags::STATIC)
     }
 
     /// Whether this field is synthetic.
     #[must_use]
-    pub const fn is_synthetic(&self) -> bool {
+    pub const fn is_synthetic(self) -> bool {
         self.data.is_synthetic
     }
 
     /// Whether this field is deprecated.
     #[must_use]
-    pub const fn is_deprecated(&self) -> bool {
+    pub const fn is_deprecated(self) -> bool {
         self.data.is_deprecated
     }
 
     /// The generic signature, if present.
     #[must_use]
-    pub fn signature(&self) -> Option<&'class JavaStr> {
+    pub fn signature(self) -> Option<&'class JavaStr> {
         self.data
             .signature
             .map(|id| self.class.constant_pool.utf8(id))
@@ -102,13 +102,13 @@ impl<'class> Field<'class> {
 
     /// The field annotations.
     #[must_use]
-    pub const fn annotations(&self) -> Annotations<'class> {
+    pub const fn annotations(self) -> Annotations<'class> {
         Annotations::new(self.class, &self.data.annotations)
     }
 
     /// The field type annotations.
     #[must_use]
-    pub const fn type_annotations(&self) -> TypeAnnotations<'class> {
+    pub const fn type_annotations(self) -> TypeAnnotations<'class> {
         TypeAnnotations::new(self.class, &self.data.type_annotations)
     }
 
@@ -125,7 +125,7 @@ impl<'class> Field<'class> {
 
     /// Returns a borrowed reference to this field.
     #[must_use]
-    pub fn reference(&self) -> FieldRef<'class> {
+    pub fn reference(self) -> FieldRef<'class> {
         FieldRef {
             owner: self.class.reference_type(),
             name: self.name(),

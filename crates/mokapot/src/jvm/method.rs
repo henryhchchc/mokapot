@@ -50,25 +50,25 @@ pub(crate) struct MethodData {
 impl<'class> Method<'class> {
     /// The class declaring this method.
     #[must_use]
-    pub const fn owner(&self) -> &'class Class {
+    pub const fn owner(self) -> &'class Class {
         self.class
     }
 
     /// The method access flags.
     #[must_use]
-    pub const fn access_flags(&self) -> AccessFlags {
+    pub const fn access_flags(self) -> AccessFlags {
         self.data.access_flags
     }
 
     /// The method name.
     #[must_use]
-    pub fn name(&self) -> &'class JavaStr {
+    pub fn name(self) -> &'class JavaStr {
         self.class.constant_pool.utf8(self.data.name)
     }
 
     /// The method descriptor.
     #[must_use]
-    pub fn descriptor(&self) -> &'class MethodDescriptor {
+    pub fn descriptor(self) -> &'class MethodDescriptor {
         self.class
             .constant_pool
             .method_descriptor(self.data.descriptor)
@@ -76,7 +76,7 @@ impl<'class> Method<'class> {
 
     /// The method body, if present.
     #[must_use]
-    pub fn body(&self) -> Option<code::MethodBody<'class>> {
+    pub fn body(self) -> Option<code::MethodBody<'class>> {
         self.data
             .body
             .as_ref()
@@ -96,25 +96,25 @@ impl<'class> Method<'class> {
 
     /// The method annotations.
     #[must_use]
-    pub const fn annotations(&self) -> Annotations<'class> {
+    pub const fn annotations(self) -> Annotations<'class> {
         Annotations::new(self.class, &self.data.annotations)
     }
 
     /// The method type annotations.
     #[must_use]
-    pub const fn type_annotations(&self) -> TypeAnnotations<'class> {
+    pub const fn type_annotations(self) -> TypeAnnotations<'class> {
         TypeAnnotations::new(self.class, &self.data.type_annotations)
     }
 
     /// The parameter annotations.
     #[must_use]
-    pub const fn parameter_annotations(&self) -> ParameterAnnotations<'class> {
+    pub const fn parameter_annotations(self) -> ParameterAnnotations<'class> {
         ParameterAnnotations::new(self.class, &self.data.parameter_annotations)
     }
 
     /// The default annotation value, if present.
     #[must_use]
-    pub fn annotation_default(&self) -> Option<annotation::ElementValue<'class>> {
+    pub fn annotation_default(self) -> Option<annotation::ElementValue<'class>> {
         self.data
             .annotation_default
             .as_ref()
@@ -134,19 +134,19 @@ impl<'class> Method<'class> {
 
     /// Whether the method is synthetic.
     #[must_use]
-    pub const fn is_synthetic(&self) -> bool {
+    pub const fn is_synthetic(self) -> bool {
         self.data.is_synthetic
     }
 
     /// Whether the method is deprecated.
     #[must_use]
-    pub const fn is_deprecated(&self) -> bool {
+    pub const fn is_deprecated(self) -> bool {
         self.data.is_deprecated
     }
 
     /// The generic signature, if present.
     #[must_use]
-    pub fn signature(&self) -> Option<&'class JavaStr> {
+    pub fn signature(self) -> Option<&'class JavaStr> {
         self.data
             .signature
             .map(|id| self.class.constant_pool.utf8(id))
@@ -165,7 +165,7 @@ impl<'class> Method<'class> {
 
     /// Returns a borrowed reference to this method.
     #[must_use]
-    pub fn reference(&self) -> MethodRef<'class> {
+    pub fn reference(self) -> MethodRef<'class> {
         MethodRef {
             owner: self.class.reference_type(),
             name: self.name(),
@@ -180,13 +180,13 @@ impl<'class> Method<'class> {
 
     /// Checks if the method is a constructor.
     #[must_use]
-    pub fn is_constructor(&self) -> bool {
+    pub fn is_constructor(self) -> bool {
         self.name() == Self::CONSTRUCTOR_NAME
     }
 
     /// Checks if the method is a static initializer block.
     #[must_use]
-    pub fn is_static_initializer_block(&self) -> bool {
+    pub fn is_static_initializer_block(self) -> bool {
         self.name() == Self::CLASS_INITIALIZER_NAME
     }
 }

@@ -46,13 +46,13 @@ pub struct EnclosingMethod<'class> {
 impl<'class> InnerClassInfo<'class> {
     /// Returns the inner class.
     #[must_use]
-    pub fn inner_class(&self) -> &'class ClassName {
+    pub fn inner_class(self) -> &'class ClassName {
         self.class.constant_pool.class_name(self.data.inner_class)
     }
 
     /// Returns the outer class, if present.
     #[must_use]
-    pub fn outer_class(&self) -> Option<&'class ClassName> {
+    pub fn outer_class(self) -> Option<&'class ClassName> {
         self.data
             .outer_class
             .map(|id| self.class.constant_pool.class_name(id))
@@ -60,7 +60,7 @@ impl<'class> InnerClassInfo<'class> {
 
     /// Returns the source-level name of the inner class, if present.
     #[must_use]
-    pub fn inner_name(&self) -> Option<&'class JavaStr> {
+    pub fn inner_name(self) -> Option<&'class JavaStr> {
         self.data
             .inner_name
             .map(|id| self.class.constant_pool.utf8(id))
@@ -68,7 +68,7 @@ impl<'class> InnerClassInfo<'class> {
 
     /// Returns the inner class access flags.
     #[must_use]
-    pub const fn access_flags(&self) -> NestedClassAccessFlags {
+    pub const fn access_flags(self) -> NestedClassAccessFlags {
         self.data.access_flags
     }
 }
@@ -76,13 +76,13 @@ impl<'class> InnerClassInfo<'class> {
 impl<'class> EnclosingMethod<'class> {
     /// Returns the class that encloses this class.
     #[must_use]
-    pub fn class(&self) -> &'class ClassName {
+    pub fn class(self) -> &'class ClassName {
         self.owner.constant_pool.class_name(self.data.class)
     }
 
     /// Returns the enclosing method name and descriptor, if present.
     #[must_use]
-    pub fn method_name_and_desc(&self) -> Option<(&'class JavaStr, &'class MethodDescriptor)> {
+    pub fn method_name_and_desc(self) -> Option<(&'class JavaStr, &'class MethodDescriptor)> {
         self.data
             .method
             .map(|id| self.owner.constant_pool.method_name_and_type(id))
@@ -90,7 +90,7 @@ impl<'class> EnclosingMethod<'class> {
 
     /// Returns the parsed class that owns this attribute.
     #[must_use]
-    pub const fn owner(&self) -> &'class Class {
+    pub const fn owner(self) -> &'class Class {
         self.owner
     }
 }

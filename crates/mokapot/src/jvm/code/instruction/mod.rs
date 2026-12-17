@@ -148,9 +148,9 @@ impl Instruction<'_> {
 
     /// Gets the opcode.
     #[must_use]
-    pub const fn opcode(&self) -> u8 {
+    pub const fn opcode(self) -> u8 {
         // SAFETY: Self is repr(u8) so it should be fine
-        unsafe { enum_discriminant(self) }
+        unsafe { enum_discriminant(&self) }
     }
 }
 

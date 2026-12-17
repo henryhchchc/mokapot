@@ -136,7 +136,7 @@ impl<'class> MethodBody<'class> {
     /// Returns the instruction at the given program counter.
     #[must_use]
     pub fn instruction_at(self, pc: ProgramCounter) -> Option<Instruction<'class>> {
-        self.instructions().get(&pc)
+        self.instructions().get(pc)
     }
 }
 

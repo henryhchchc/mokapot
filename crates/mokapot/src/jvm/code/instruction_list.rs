@@ -53,8 +53,8 @@ impl<'class> InstructionList<'class> {
 
     /// Returns the instruction at the given program counter.
     #[must_use]
-    pub fn get(self, pc: &ProgramCounter) -> Option<Instruction<'class>> {
-        self.data.get(*pc).map(|data| data.as_borrowed(self.pool))
+    pub fn get(self, pc: ProgramCounter) -> Option<Instruction<'class>> {
+        self.data.get(pc).map(|data| data.as_borrowed(self.pool))
     }
 
     /// Returns the first instruction.
@@ -67,14 +67,14 @@ impl<'class> InstructionList<'class> {
 
     /// Returns the program counter of the next instruction after the given one.
     #[must_use]
-    pub fn next_pc_of(self, pc: &ProgramCounter) -> Option<ProgramCounter> {
-        self.data.next_pc_of(*pc)
+    pub fn next_pc_of(self, pc: ProgramCounter) -> Option<ProgramCounter> {
+        self.data.next_pc_of(pc)
     }
 
     /// Returns the program counter of the previous instruction before the given one.
     #[must_use]
-    pub fn prev_pc_of(self, pc: &ProgramCounter) -> Option<ProgramCounter> {
-        self.data.prev_pc_of(*pc)
+    pub fn prev_pc_of(self, pc: ProgramCounter) -> Option<ProgramCounter> {
+        self.data.prev_pc_of(pc)
     }
 
     /// Returns the number of instructions.

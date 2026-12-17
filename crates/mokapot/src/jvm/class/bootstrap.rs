@@ -24,13 +24,13 @@ pub struct BootstrapMethod<'class> {
 impl<'class> BootstrapMethod<'class> {
     /// The class declaring this bootstrap method.
     #[must_use]
-    pub const fn owner(&self) -> &'class Class {
+    pub const fn owner(self) -> &'class Class {
         self.class
     }
 
     /// The method handle invoked as the bootstrap method.
     #[must_use]
-    pub fn method(&self) -> MethodHndl<'class> {
+    pub fn method(self) -> MethodHndl<'class> {
         self.class.constant_pool.method_handle(self.data.method)
     }
 

@@ -24,16 +24,16 @@ impl ProgramCounter {
     /// # Errors
     /// - [`InvalidOffset`] If the resulting value is too large to fit into a [`ProgramCounter`].
     #[deprecated(note = "Use the `+` operator instead.")]
-    pub fn offset(&self, offset: i32) -> Result<Self, InvalidOffset> {
-        *self + offset
+    pub fn offset(self, offset: i32) -> Result<Self, InvalidOffset> {
+        self + offset
     }
 
     /// Creates a new program counter based on the given value with a given offset (in [`i16`]).
     /// # Errors
     /// - [`InvalidOffset`] If the resulting value is too large to fit into a [`ProgramCounter`].
     #[deprecated(note = "Use the `+` operator instead.")]
-    pub fn offset_i16(&self, offset: i16) -> Result<Self, InvalidOffset> {
-        *self + offset
+    pub fn offset_i16(self, offset: i16) -> Result<Self, InvalidOffset> {
+        self + offset
     }
 }
 
@@ -84,7 +84,7 @@ impl ProgramCounter {
 
     /// Checks if the program counter is an entry point.
     #[must_use]
-    pub const fn is_entry_point(&self) -> bool {
+    pub const fn is_entry_point(self) -> bool {
         self.0 == 0
     }
 }

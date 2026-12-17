@@ -32,19 +32,19 @@ pub struct RecordComponent<'class> {
 impl<'class> RecordComponent<'class> {
     /// The class declaring this record component.
     #[must_use]
-    pub const fn owner(&self) -> &'class Class {
+    pub const fn owner(self) -> &'class Class {
         self.class
     }
 
     /// The component name.
     #[must_use]
-    pub fn name(&self) -> &'class JavaStr {
+    pub fn name(self) -> &'class JavaStr {
         self.class.constant_pool.utf8(self.data.name)
     }
 
     /// The component type.
     #[must_use]
-    pub fn component_type(&self) -> &'class FieldType {
+    pub fn component_type(self) -> &'class FieldType {
         self.class
             .constant_pool
             .field_type(self.data.component_type)
@@ -52,7 +52,7 @@ impl<'class> RecordComponent<'class> {
 
     /// The generic signature, if present.
     #[must_use]
-    pub fn signature(&self) -> Option<&'class JavaStr> {
+    pub fn signature(self) -> Option<&'class JavaStr> {
         self.data
             .signature
             .map(|id| self.class.constant_pool.utf8(id))
@@ -60,13 +60,13 @@ impl<'class> RecordComponent<'class> {
 
     /// The component annotations.
     #[must_use]
-    pub const fn annotations(&self) -> Annotations<'class> {
+    pub const fn annotations(self) -> Annotations<'class> {
         Annotations::new(self.class, &self.data.annotations)
     }
 
     /// The component type annotations.
     #[must_use]
-    pub const fn type_annotations(&self) -> TypeAnnotations<'class> {
+    pub const fn type_annotations(self) -> TypeAnnotations<'class> {
         TypeAnnotations::new(self.class, &self.data.type_annotations)
     }
 
