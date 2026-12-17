@@ -99,23 +99,17 @@ impl Class {
     }
 
     /// Gets a method of the class by its name and descriptor.
+    ///
+    /// The name can be a [`JavaStr`](super::JavaStr) or a Rust [`str`].
     #[must_use]
-    pub fn get_method<D>(&self, name: &super::JavaStr, descriptor: D) -> Option<Method<'_>>
+    pub fn get_method<N, D>(&self, name: &N, descriptor: D) -> Option<Method<'_>>
     where
+        N: ?Sized,
+        super::JavaStr: PartialEq<N>,
         D: Borrow<MethodDescriptor>,
     {
         self.methods()
             .find(|m| m.name() == name && m.descriptor() == descriptor.borrow())
-    }
-
-    /// Gets a method using a Rust string name.
-    #[must_use]
-    pub fn get_method_str<D>(&self, name: &str, descriptor: D) -> Option<Method<'_>>
-    where
-        D: Borrow<MethodDescriptor>,
-    {
-        self.methods()
-            .find(|method| method.name() == name && method.descriptor() == descriptor.borrow())
     }
 
     /// Iterates over fields declared by this class.
@@ -126,23 +120,19 @@ impl Class {
         self.fields.iter().map(|data| Field { class: self, data })
     }
     /// Gets a field by name and type.
-    pub fn get_field<T: Borrow<FieldType>>(
-        &self,
-        name: &super::JavaStr,
-        field_type: T,
-    ) -> Option<Field<'_>> {
+    ///
+    /// The name can be a [`JavaStr`](super::JavaStr) or a Rust [`str`].
+    #[must_use]
+    pub fn get_field<N, T>(&self, name: &N, field_type: T) -> Option<Field<'_>>
+    where
+        N: ?Sized,
+        super::JavaStr: PartialEq<N>,
+        T: Borrow<FieldType>,
+    {
         self.fields()
             .find(|field| field.name() == name && field.field_type() == field_type.borrow())
     }
-    /// Gets a field using a Rust string name.
-    pub fn get_field_str<T: Borrow<FieldType>>(
-        &self,
-        name: &str,
-        field_type: T,
-    ) -> Option<Field<'_>> {
-        self.fields()
-            .find(|field| field.name() == name && field.field_type() == field_type.borrow())
-    }
+
     /// Returns record components, if the class is a record.
     #[must_use]
     pub fn record(

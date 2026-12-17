@@ -38,12 +38,12 @@ fn test_parse_my_class() {
     assert_eq!(2, my_class.fields().len());
     assert!(
         my_class
-            .get_field_str("test", FieldType::Base(PrimitiveType::Long))
+            .get_field("test", FieldType::Base(PrimitiveType::Long))
             .is_some()
     );
 
     let main_method = my_class
-        .get_method_str(
+        .get_method(
             "main",
             "([Ljava/lang/String;)V"
                 .parse::<MethodDescriptor>()
@@ -62,7 +62,7 @@ fn test_anno() {
     let bytes = support::class_bytes("org/mokapot/test/Anno");
     let class = Class::from_bytes(&bytes).unwrap();
     let field_type: FieldType = "[[Ljava/lang/String;".parse().unwrap();
-    let field = class.get_field_str("fa", field_type).unwrap();
+    let field = class.get_field("fa", field_type).unwrap();
     assert_eq!(field.annotations().runtime_visible().len(), 1);
     assert_eq!(field.type_annotations().runtime_invisible().len(), 1);
 

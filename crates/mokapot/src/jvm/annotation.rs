@@ -169,17 +169,15 @@ impl<'class> Annotation<'class> {
             })
     }
 
-    /// Returns an element by its Java name.
+    /// Returns an element by its name.
+    ///
+    /// The name can be a [`JavaStr`] or a Rust [`str`].
     #[must_use]
-    pub fn get_element_value(self, name: &JavaStr) -> Option<ElementValue<'class>> {
-        self.element_value_pairs()
-            .find(|(candidate, _)| *candidate == name)
-            .map(|(_, value)| value)
-    }
-
-    /// Returns an element by its Rust string name.
-    #[must_use]
-    pub fn get_element_value_str(self, name: &str) -> Option<ElementValue<'class>> {
+    pub fn get_element_value<N>(self, name: &N) -> Option<ElementValue<'class>>
+    where
+        N: ?Sized,
+        JavaStr: PartialEq<N>,
+    {
         self.element_value_pairs()
             .find(|(candidate, _)| *candidate == name)
             .map(|(_, value)| value)
@@ -188,7 +186,7 @@ impl<'class> Annotation<'class> {
     /// Returns the default element value.
     #[must_use]
     pub fn get_value(self) -> Option<ElementValue<'class>> {
-        self.get_element_value_str(Self::DEFAULT_ELEMENT_NAME)
+        self.get_element_value(Self::DEFAULT_ELEMENT_NAME)
     }
 }
 
