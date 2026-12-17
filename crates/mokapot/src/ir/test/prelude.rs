@@ -301,3 +301,25 @@ pub(crate) fn entry_origin(ir: &MokaIRMethod) -> Option<ProgramCounter> {
         block: ir.entry.block,
     })
 }
+
+/// Bytes of a minimal `java/lang/Object` class file.
+pub(crate) fn object_class_bytes() -> Vec<u8> {
+    let mut bytes = vec![
+        0xca, 0xfe, 0xba, 0xbe, // magic
+        0, 0, 0, 45, // version
+        0, 3, // constant pool count
+        1, 0, 16, // UTF-8 name
+    ];
+    bytes.extend(b"java/lang/Object");
+    bytes.extend([
+        7, 0, 1, // class name index
+        0, 0x21, // access flags
+        0, 2, // this class
+        0, 0, // super class
+        0, 0, // interfaces count
+        0, 0, // fields count
+        0, 0, // methods count
+        0, 0, // attributes count
+    ]);
+    bytes
+}

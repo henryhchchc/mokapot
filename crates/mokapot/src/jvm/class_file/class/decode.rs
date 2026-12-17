@@ -58,7 +58,7 @@ impl<'a> Decode<'a> for ClassFile<'a> {
 
 #[cfg(test)]
 mod tests {
-    use crate::ir::test::prelude::assert_matches;
+    use crate::ir::test::prelude::{assert_matches, object_class_bytes};
     use crate::jvm::{Class, class::Version, errors::ParseErrorKind};
 
     fn assert_version_matches_spec(major: u16, minor: u16) {
@@ -101,30 +101,9 @@ mod tests {
         assert_eq!(error.kind(), ParseErrorKind::Malformed);
     }
 
-    fn object_bytes() -> Vec<u8> {
-        let mut bytes = vec![
-            0xca, 0xfe, 0xba, 0xbe, // magic
-            0, 0, 0, 45, // version
-            0, 3, // constant pool count
-            1, 0, 16, // UTF-8 name
-        ];
-        bytes.extend(b"java/lang/Object");
-        bytes.extend([
-            7, 0, 1, // class name index
-            0, 0x21, // access flags
-            0, 2, // this class
-            0, 0, // super class
-            0, 0, // interfaces count
-            0, 0, // fields count
-            0, 0, // methods count
-            0, 0, // attributes count
-        ]);
-        bytes
-    }
-
     #[test]
     fn rejects_every_truncated_prefix() {
-        let bytes = object_bytes();
+        let bytes = object_class_bytes();
         let class = Class::from_bytes(&bytes).unwrap();
         assert_eq!(class.name().as_java_str(), "java/lang/Object");
         assert!(class.super_class().is_none());
@@ -136,7 +115,7 @@ mod tests {
 
     #[test]
     fn rejects_trailing_bytes() {
-        let mut bytes = object_bytes();
+        let mut bytes = object_class_bytes();
         bytes.push(0);
         let error = Class::from_bytes(&bytes).unwrap_err();
         assert_eq!(error.kind(), ParseErrorKind::Malformed);
@@ -144,7 +123,7 @@ mod tests {
 
     #[test]
     fn rejects_unavailable_attribute_payload() {
-        let mut bytes = object_bytes();
+        let mut bytes = object_class_bytes();
         bytes.pop();
         bytes.push(1); // attributes count
         bytes.extend([0, 1, 0xff, 0xff, 0xff, 0xff]);
