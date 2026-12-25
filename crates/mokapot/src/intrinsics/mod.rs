@@ -3,10 +3,10 @@
 use std::{
     borrow::Borrow,
     cmp,
-    collections::{HashMap, HashSet},
+    collections::{HashMap, HashSet, hash_map::Entry},
     hash::Hash,
-    mem::transmute,
-    sync::RwLock,
+    ptr,
+    sync::{LockResult, RwLock},
 };
 
 mod hash;
@@ -62,55 +62,38 @@ impl<K, V> Cache<K, V> {
         }
     }
 
-    pub fn get_or_try_put<'c, G, E, Q>(&'c self, key: &Q, generator: G) -> Result<&'c V, E>
+    fn recover<T>(&self, lock: LockResult<T>) -> T {
+        lock.unwrap_or_else(|error| {
+            // A panicking generator leaves its entry vacant.
+            self.inner.clear_poison();
+            error.into_inner()
+        })
+    }
+
+    pub fn get_or_try_put<G, E, Q>(&self, key: &Q, generator: G) -> Result<&V, E>
     where
         Q: ?Sized + Eq + Hash + ToOwned<Owned = K>,
         K: Eq + Hash + Borrow<Q>,
         G: FnOnce(&K) -> Result<V, E>,
     {
-        let cache = match self.inner.read() {
-            Ok(it) => it,
-            Err(poison_err) => {
-                // The operation on `self.cache` should not panic.
-                // When the other thread holding the lock get panic, the panic should happen before
-                // modifying the cache.
-                // Therefore, it is safe to take the lock even if it is poisoned.
-                self.inner.clear_poison();
-                poison_err.into_inner()
+        let cache = self.recover(self.inner.read());
+        let value = if let Some(value) = cache.get(key) {
+            ptr::from_ref(value.as_ref())
+        } else {
+            drop(cache);
+            let mut cache = self.recover(self.inner.write());
+            // Another writer may have filled the entry between locks.
+            match cache.entry(key.to_owned()) {
+                Entry::Occupied(entry) => ptr::from_ref(entry.get().as_ref()),
+                Entry::Vacant(entry) => {
+                    let value = generator(entry.key())?;
+                    ptr::from_ref(entry.insert(Box::new(value)).as_ref())
+                }
             }
         };
-        let item = if let Some(b) = cache.get(key) {
-            // SAFETY: We never remove elements from the cache so the `Box` is not dropped until
-            // `self.cache` gets dropped, which is when `self` gets dropped.
-            // Therefore, it is ok to extend the lifetime of the reference to the lifetime of `self`.
-            unsafe { transmute::<&V, &'c V>(b.as_ref()) }
-        } else {
-            drop(cache); // Release the read lock
-            let mut cache = match self.inner.write() {
-                Ok(it) => it,
-                Err(poison_err) => {
-                    self.inner.clear_poison();
-                    poison_err.into_inner()
-                }
-            };
-            // It is possible that the item is added to the cache before we get the write lock.
-            // Therefore, we need to check the cache again.
-            let item_box = if let Some(b) = cache.get(key) {
-                b
-            } else {
-                let owned_key = key.to_owned();
-                let item = generator(&owned_key)?;
-                cache
-                    .entry(owned_key)
-                    .and_modify(|_| panic!("The item is already in the cache"))
-                    .or_insert(Box::new(item))
-            };
-            // SAFETY: We never remove elements from the cache so the `Box` is not dropped until
-            // `self.cache` gets dropped, which is when `self` gets dropped.
-            // Therefore, it is ok to extend the lifetime of the reference to the lifetime of `self`.
-            unsafe { transmute::<&V, &'c V>(item_box.as_ref()) }
-        };
-        Ok(item)
+        // SAFETY: The cache never removes or replaces a box. Its contents
+        // stay at the same address and remain shared until self is dropped.
+        Ok(unsafe { &*value })
     }
 }
 
@@ -146,6 +129,18 @@ mod tests {
             })
             .unwrap();
         assert_eq!(*cached, 42);
+    }
+
+    #[test]
+    fn miri_cached_references_survive_growth() {
+        let cache = Cache::new();
+        let get = |key| cache.get_or_try_put(&key, |&key| Ok::<_, ()>(key)).unwrap();
+        let first = get(0);
+        for key in 1..64 {
+            get(key);
+        }
+        assert_eq!(*first, 0);
+        assert!(ptr::eq(first, get(0)));
     }
 
     #[test]

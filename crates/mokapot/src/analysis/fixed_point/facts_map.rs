@@ -94,12 +94,7 @@ where
     }
 
     fn pop_one(&mut self) -> Option<(L, F)> {
-        let location = self.keys().next()?;
-        // SAFETY: `remove_entry` searches with `location` before it moves the
-        // matching entry and never reads the key afterwards, so disassociating
-        // its lifetime from the map is sound for this call.
-        let location = unsafe { std::mem::transmute::<&L, &L>(location) };
-        self.remove_entry(location)
+        self.extract_if(|_, _| true).next()
     }
 }
 
