@@ -84,7 +84,7 @@ impl<P> ClassLoader<P> {
 
     /// Convert this class loader into a [`CachingClassLoader`].
     #[must_use]
-    #[deprecated(note = "Use `CachingClassLoader::from` instead")]
+    #[deprecated(since = "0.12.0", note = "Use `CachingClassLoader::from` instead")]
     pub fn into_cached(self) -> CachingClassLoader<P> {
         CachingClassLoader::from(self)
     }

@@ -211,57 +211,6 @@ impl fmt::Debug for Annotation<'_> {
     }
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn array_iteration_projects_both_ends() {
-        let mut class = Class::default();
-        let first = class.constant_pool.insert_utf8("first".to_owned().into());
-        let last = class.constant_pool.insert_utf8("last".to_owned().into());
-        let data = [
-            ElementValueData::String(first),
-            ElementValueData::String(last),
-        ];
-        let values = ElementValues::new(&class, &data);
-        let first = ElementValue::String(class.constant_pool.utf8(first));
-        let last = ElementValue::String(class.constant_pool.utf8(last));
-
-        let mut iter = values.into_iter();
-        assert_eq!(iter.next_back(), Some(last));
-        assert_eq!(iter.next(), Some(first));
-        assert_eq!(iter.next_back(), None);
-    }
-
-    #[test]
-    fn annotation_equality_compares_values_across_pools() {
-        let [(first_class, first_data), (second_class, second_data)] =
-            [false, true].map(|offset| {
-                let mut class = Class::default();
-                let pool = &mut class.constant_pool;
-                if offset {
-                    pool.insert_field_type("I".parse().unwrap());
-                    pool.insert_utf8("unused".to_owned().into());
-                }
-                let annotation_type = pool.insert_field_type("LExample;".parse().unwrap());
-                let name = pool.insert_utf8("value".to_owned().into());
-                let value = pool.insert_utf8("answer".to_owned().into());
-                let data = AnnotationData {
-                    annotation_type,
-                    element_value_pairs: Box::new([(name, ElementValueData::String(value))]),
-                };
-                (class, data)
-            });
-
-        assert_ne!(first_data, second_data);
-        assert_eq!(
-            Annotation::new(&first_class, &first_data),
-            Annotation::new(&second_class, &second_data)
-        );
-    }
-}
-
 /// A type annotation.
 #[doc = see_jvm_spec!(4, 7, 20)]
 #[derive(Clone, Copy)]
@@ -684,4 +633,55 @@ pub enum TypePathElement {
     Bound,
     /// Annotation is on a type argument of a parameterized type.
     TypeArgument(u8),
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn array_iteration_projects_both_ends() {
+        let mut class = Class::default();
+        let first = class.constant_pool.insert_utf8("first".to_owned().into());
+        let last = class.constant_pool.insert_utf8("last".to_owned().into());
+        let data = [
+            ElementValueData::String(first),
+            ElementValueData::String(last),
+        ];
+        let values = ElementValues::new(&class, &data);
+        let first = ElementValue::String(class.constant_pool.utf8(first));
+        let last = ElementValue::String(class.constant_pool.utf8(last));
+
+        let mut iter = values.into_iter();
+        assert_eq!(iter.next_back(), Some(last));
+        assert_eq!(iter.next(), Some(first));
+        assert_eq!(iter.next_back(), None);
+    }
+
+    #[test]
+    fn annotation_equality_compares_values_across_pools() {
+        let [(first_class, first_data), (second_class, second_data)] =
+            [false, true].map(|offset| {
+                let mut class = Class::default();
+                let pool = &mut class.constant_pool;
+                if offset {
+                    pool.insert_field_type("I".parse().unwrap());
+                    pool.insert_utf8("unused".to_owned().into());
+                }
+                let annotation_type = pool.insert_field_type("LExample;".parse().unwrap());
+                let name = pool.insert_utf8("value".to_owned().into());
+                let value = pool.insert_utf8("answer".to_owned().into());
+                let data = AnnotationData {
+                    annotation_type,
+                    element_value_pairs: Box::new([(name, ElementValueData::String(value))]),
+                };
+                (class, data)
+            });
+
+        assert_ne!(first_data, second_data);
+        assert_eq!(
+            Annotation::new(&first_class, &first_data),
+            Annotation::new(&second_class, &second_data)
+        );
+    }
 }

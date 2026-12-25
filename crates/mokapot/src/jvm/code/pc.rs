@@ -23,7 +23,7 @@ impl ProgramCounter {
     /// Creates a new program counter based on the given value with a given offset.
     /// # Errors
     /// - [`InvalidOffset`] If the resulting value is too large to fit into a [`ProgramCounter`].
-    #[deprecated(note = "Use the `+` operator instead.")]
+    #[deprecated(since = "0.13.0", note = "Use the `+` operator instead.")]
     pub fn offset(self, offset: i32) -> Result<Self, InvalidOffset> {
         self + offset
     }
@@ -31,7 +31,7 @@ impl ProgramCounter {
     /// Creates a new program counter based on the given value with a given offset (in [`i16`]).
     /// # Errors
     /// - [`InvalidOffset`] If the resulting value is too large to fit into a [`ProgramCounter`].
-    #[deprecated(note = "Use the `+` operator instead.")]
+    #[deprecated(since = "0.13.0", note = "Use the `+` operator instead.")]
     pub fn offset_i16(self, offset: i16) -> Result<Self, InvalidOffset> {
         self + offset
     }
