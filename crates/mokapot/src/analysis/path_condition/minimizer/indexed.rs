@@ -6,27 +6,19 @@ use std::{
 use super::Cube;
 use crate::ir::condition::Literal;
 
-#[derive(Debug, Clone)]
-pub(super) struct AtomTable<P> {
-    atoms: Vec<P>,
-    indices: HashMap<P, usize>,
+pub(super) struct AtomTable<'a, P> {
+    atoms: Vec<&'a P>,
+    indices: HashMap<&'a P, usize>,
 }
 
-impl<P> AtomTable<P>
-where
-    P: Hash + Eq + Clone,
-{
-    pub(super) fn from_cubes(cubes: &HashSet<Cube<P>>) -> Self {
-        let mut atom_set = HashSet::new();
-        for cube in cubes {
-            atom_set.extend(cube.predicates().cloned());
-        }
-
-        let mut atoms = atom_set.into_iter().collect::<Vec<_>>();
-        atoms.sort_by_cached_key(predicate_key::<P>);
+impl<'a, P: Hash + Eq> AtomTable<'a, P> {
+    pub(super) fn from_cubes(cubes: &'a HashSet<Cube<P>>) -> Self {
+        let unique: HashSet<_> = cubes.iter().flat_map(Cube::predicates).collect();
+        let mut atoms: Vec<_> = unique.into_iter().collect();
+        atoms.sort_by_cached_key(|&atom| predicate_key(atom));
         let indices = atoms
             .iter()
-            .cloned()
+            .copied()
             .enumerate()
             .map(|(index, predicate)| (predicate, index))
             .collect();
@@ -51,11 +43,11 @@ pub(super) struct IndexedCube {
 }
 
 impl IndexedCube {
-    pub(super) fn from_cube<P>(cube: &Cube<P>, atoms: &AtomTable<P>) -> Self
+    pub(super) fn from_cube<P>(cube: &Cube<P>, atoms: &AtomTable<'_, P>) -> Self
     where
-        P: Hash + Eq + Clone,
+        P: Hash + Eq,
     {
-        let mut literals = vec![LiteralState::DontCare; atoms.atoms.len()];
+        let mut literals = vec![LiteralState::DontCare; atoms.len()];
         for predicate in cube.positive() {
             literals[atoms.indices[predicate]] = LiteralState::Positive;
         }
@@ -65,18 +57,18 @@ impl IndexedCube {
         Self { literals }
     }
 
-    pub(super) fn to_cube<P>(&self, atoms: &AtomTable<P>) -> Cube<P>
+    pub(super) fn to_cube<P>(&self, atoms: &AtomTable<'_, P>) -> Cube<P>
     where
         P: Hash + Eq + Clone,
     {
         let mut cube = Cube::one();
-        for (index, literal) in self.literals.iter().enumerate() {
+        for (literal, &atom) in self.literals.iter().zip(&atoms.atoms) {
             match literal {
                 LiteralState::Positive => {
-                    cube.insert(Literal::Positive(atoms.atoms[index].clone()));
+                    cube.insert(Literal::Positive(atom.clone()));
                 }
                 LiteralState::Negative => {
-                    cube.insert(Literal::Negative(atoms.atoms[index].clone()));
+                    cube.insert(Literal::Negative(atom.clone()));
                 }
                 LiteralState::DontCare => {}
             }
@@ -154,32 +146,19 @@ impl IndexedCube {
     }
 
     pub(super) fn expand_minterms(self) -> Vec<Self> {
-        self.literals.into_iter().fold(
-            vec![Self {
-                literals: Vec::new(),
-            }],
-            |minterms, literal| match literal {
-                LiteralState::DontCare => minterms
-                    .into_iter()
-                    .flat_map(|minterm| {
-                        let mut positive = minterm.clone();
-                        positive.literals.push(LiteralState::Positive);
-
-                        let mut negative = minterm;
-                        negative.literals.push(LiteralState::Negative);
-
-                        [positive, negative]
-                    })
-                    .collect(),
-                specified => minterms
-                    .into_iter()
-                    .map(|mut minterm| {
-                        minterm.literals.push(specified);
-                        minterm
-                    })
-                    .collect(),
-            },
-        )
+        let width = self.literals.len();
+        let mut minterms = vec![self];
+        for index in 0..width {
+            if minterms[0].literals[index] != LiteralState::DontCare {
+                continue;
+            }
+            for i in 0..minterms.len() {
+                let negative = minterms[i].with_literal(index, LiteralState::Negative);
+                minterms[i].literals[index] = LiteralState::Positive;
+                minterms.push(negative);
+            }
+        }
+        minterms
     }
 }
 

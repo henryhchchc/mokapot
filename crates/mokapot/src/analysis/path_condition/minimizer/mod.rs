@@ -186,9 +186,8 @@ mod tests {
         assert_eq!(minimized, expected);
     }
 
-    #[test]
-    fn heuristic_minimization_preserves_cover_with_mutually_redundant_cubes() {
-        let cubes: HashSet<_> = [(0, 1), (0, 2), (1, 0), (1, 2), (2, 0), (2, 1)]
+    fn mutually_redundant_cubes() -> HashSet<Cube<u8>> {
+        [(0, 1), (0, 2), (1, 0), (1, 2), (2, 0), (2, 1)]
             .into_iter()
             .filter_map(|(positive, negative)| {
                 let branch_guard = [Literal::Positive(positive), Literal::Negative(negative)]
@@ -196,7 +195,23 @@ mod tests {
                     .collect();
                 Cube::from_branch_guard(branch_guard)
             })
-            .collect();
+            .collect()
+    }
+
+    #[test]
+    fn exact_minimization_finds_a_minimum_cover_without_essential_implicants() {
+        let cubes = mutually_redundant_cubes();
+        let minimized = exact_minimize(&cubes, &AtomTable::from_cubes(&cubes));
+
+        assert_eq!(minimized.len(), 3);
+        for bits in 0..8 {
+            assert_eq!(holds(&minimized, bits), holds(&cubes, bits));
+        }
+    }
+
+    #[test]
+    fn heuristic_minimization_preserves_cover_with_mutually_redundant_cubes() {
+        let cubes = mutually_redundant_cubes();
         let budget = SolvingBudget {
             on_set_size: 0,
             heuristic_rounds: 1,

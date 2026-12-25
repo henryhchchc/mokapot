@@ -1,17 +1,19 @@
 use std::{
     collections::{BTreeSet, HashSet},
     hash::Hash,
-    iter::once,
 };
 
 use itertools::Itertools;
 
 use super::{
     Cube, absorb,
-    indexed::{AtomTable, IndexedCube, absorb_indexed, cover_cost},
+    indexed::{AtomTable, IndexedCube, cover_cost},
 };
 
-pub(super) fn exact_minimize<P>(cubes: &HashSet<Cube<P>>, atoms: &AtomTable<P>) -> HashSet<Cube<P>>
+pub(super) fn exact_minimize<P>(
+    cubes: &HashSet<Cube<P>>,
+    atoms: &AtomTable<'_, P>,
+) -> HashSet<Cube<P>>
 where
     P: Hash + Eq + Clone,
 {
@@ -19,7 +21,7 @@ where
         .iter()
         .flat_map(|cube| IndexedCube::from_cube(cube, atoms).expand_minterms())
         .collect::<Vec<_>>();
-    on_set.sort_by(|lhs, rhs| lhs.sort_key().cmp(&rhs.sort_key()));
+    on_set.sort_unstable();
     on_set.dedup();
     let prime_implicants = prime_implicants(on_set.clone());
     let selected = minimum_cover(&prime_implicants, &on_set);
@@ -32,8 +34,7 @@ where
     )
 }
 
-fn prime_implicants(on_set: Vec<IndexedCube>) -> Vec<IndexedCube> {
-    let mut current = absorb_indexed(on_set);
+fn prime_implicants(mut current: Vec<IndexedCube>) -> Vec<IndexedCube> {
     let mut prime_implicants = Vec::new();
 
     while !current.is_empty() {
@@ -56,7 +57,10 @@ fn prime_implicants(on_set: Vec<IndexedCube>) -> Vec<IndexedCube> {
             }
         }
 
-        current = absorb_indexed(next);
+        // Each round removes one literal, so only identical cubes subsume each other.
+        next.sort_unstable();
+        next.dedup();
+        current = next;
     }
 
     prime_implicants.sort_by(|lhs, rhs| lhs.sort_key().cmp(&rhs.sort_key()));
@@ -72,72 +76,52 @@ fn minimum_cover(prime_implicants: &[IndexedCube], on_set: &[IndexedCube]) -> BT
                 .iter()
                 .enumerate()
                 .filter_map(|(index, implicant)| implicant.subsumes(cube).then_some(index))
-                .collect::<BTreeSet<_>>()
+                .collect::<Vec<_>>()
         })
         .collect::<Vec<_>>();
 
-    let mut selected: BTreeSet<usize> = coverage
-        .iter()
-        .filter(|it| it.len() == 1)
-        .flatten()
-        .copied()
-        .collect();
-
-    let mut uncovered: BTreeSet<_> = (0..on_set.len()).collect();
-    if !selected.is_empty() {
-        uncovered.retain(|&cube_index| {
-            !selected
-                .iter()
-                .any(|prime_index| prime_implicants[*prime_index].subsumes(&on_set[cube_index]))
-        });
+    let mut selected = BTreeSet::new();
+    for options in &coverage {
+        if let &[only] = options.as_slice() {
+            selected.insert(only);
+        }
     }
 
-    if uncovered.is_empty() {
-        return selected;
+    let mut products = vec![BTreeSet::new()];
+    for options in coverage {
+        if options.iter().any(|index| selected.contains(index)) {
+            continue;
+        }
+        let candidates = products
+            .iter()
+            .cartesian_product(options.iter().copied())
+            .map(|(product, option)| {
+                let mut candidate = product.clone();
+                candidate.insert(option);
+                candidate
+            });
+        products = reduce_products(candidates, prime_implicants);
     }
 
-    let products = uncovered
-        .into_iter()
-        .fold(vec![BTreeSet::new()], |products, cube_index| {
-            let options: Vec<_> = coverage[cube_index]
-                .iter()
-                .filter(|index| !selected.contains(index))
-                .copied()
-                .collect();
-            let next_products = products
-                .iter()
-                .cartesian_product(&options)
-                .map(|(product, option)| product.iter().copied().chain(once(*option)).collect())
-                .collect();
-            reduce_products(next_products, prime_implicants)
-        });
-
-    let best = products
-        .into_iter()
-        .min_by(|lhs, rhs| {
-            cover_cost(lhs, prime_implicants).cmp(&cover_cost(rhs, prime_implicants))
-        })
-        .unwrap_or_default();
-    selected.extend(best);
+    if let Some(best) = products.into_iter().next() {
+        selected.extend(best);
+    }
     selected
 }
 
+/// Return minimal products in ascending cost order.
 fn reduce_products(
-    products: Vec<BTreeSet<usize>>,
+    products: impl Iterator<Item = BTreeSet<usize>>,
     prime_implicants: &[IndexedCube],
 ) -> Vec<BTreeSet<usize>> {
-    products
-        .into_iter()
-        .sorted_by(|lhs, rhs| {
-            cover_cost(lhs, prime_implicants).cmp(&cover_cost(rhs, prime_implicants))
-        })
-        .fold(Vec::new(), |mut reduced, product| {
-            if reduced.iter().any(|existing| existing.is_subset(&product)) {
-                reduced
-            } else {
-                reduced.retain(|existing: &BTreeSet<usize>| !product.is_subset(existing));
-                reduced.push(product);
-                reduced
-            }
-        })
+    let mut reduced: Vec<BTreeSet<usize>> = Vec::new();
+    for product in products.sorted_by(|lhs, rhs| {
+        cover_cost(lhs, prime_implicants).cmp(&cover_cost(rhs, prime_implicants))
+    }) {
+        // A strict subset always costs less and therefore comes first.
+        if !reduced.iter().any(|existing| existing.is_subset(&product)) {
+            reduced.push(product);
+        }
+    }
+    reduced
 }

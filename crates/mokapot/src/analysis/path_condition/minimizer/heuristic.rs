@@ -10,7 +10,7 @@ use super::{
 
 pub(super) fn heuristic_minimize<P>(
     cubes: &HashSet<Cube<P>>,
-    atoms: &AtomTable<P>,
+    atoms: &AtomTable<'_, P>,
     budget: SolvingBudget,
 ) -> HashSet<Cube<P>>
 where
