@@ -7,8 +7,9 @@ use bitflags::bitflags;
 use crate::{
     intrinsics::see_jvm_spec,
     jvm::{
-        Class, DebugList, JavaStr,
+        Class, JavaStr,
         constant_pool::{ClassId, ModuleId, PackageId, Utf8Id},
+        debug_list,
     },
     types::{class_name::ClassName, module_name::ModuleName, package_name::PackageName},
 };
@@ -266,11 +267,11 @@ impl fmt::Debug for Module<'_> {
             .field("name", &self.name())
             .field("flags", &self.flags())
             .field("version", &self.version())
-            .field("requires", &DebugList::new(|| self.requires()))
-            .field("exports", &DebugList::new(|| self.exports()))
-            .field("opens", &DebugList::new(|| self.opens()))
-            .field("uses", &DebugList::new(|| self.uses()))
-            .field("provides", &DebugList::new(|| self.provides()))
+            .field_with("requires", debug_list(self.requires()))
+            .field_with("exports", debug_list(self.exports()))
+            .field_with("opens", debug_list(self.opens()))
+            .field_with("uses", debug_list(self.uses()))
+            .field_with("provides", debug_list(self.provides()))
             .finish()
     }
 }
@@ -290,7 +291,7 @@ impl fmt::Debug for Export<'_> {
         f.debug_struct("Export")
             .field("package", self.package())
             .field("flags", &self.flags())
-            .field("to", &DebugList::new(|| self.to()))
+            .field_with("to", debug_list(self.to()))
             .finish()
     }
 }
@@ -300,7 +301,7 @@ impl fmt::Debug for Open<'_> {
         f.debug_struct("Open")
             .field("package", self.package())
             .field("flags", &self.flags())
-            .field("to", &DebugList::new(|| self.to()))
+            .field_with("to", debug_list(self.to()))
             .finish()
     }
 }
@@ -309,7 +310,7 @@ impl fmt::Debug for Provide<'_> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("Provide")
             .field("service", self.service())
-            .field("with", &DebugList::new(|| self.with()))
+            .field_with("with", debug_list(self.with()))
             .finish()
     }
 }

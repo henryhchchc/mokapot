@@ -5,7 +5,7 @@ use std::{fmt, iter::FusedIterator};
 use bitflags::bitflags;
 
 use super::{
-    Annotations, Class, DebugList, JavaStr, JavaString, annotation,
+    Annotations, Class, JavaStr, JavaString, annotation,
     annotation::{
         AnnotationData, AnnotationsData, ElementValueData, ParameterAnnotations,
         TypeAnnotationData, TypeAnnotations,
@@ -13,6 +13,7 @@ use super::{
     attribute::{Attribute, AttributeData},
     code,
     constant_pool::{ClassId, MethodDescriptorId, Utf8Id},
+    debug_list,
     references::MethodRef,
 };
 use crate::intrinsics::see_jvm_spec;
@@ -199,19 +200,16 @@ impl fmt::Debug for Method<'_> {
             .field("name", &self.name())
             .field("descriptor", &self.descriptor())
             .field("body", &self.body())
-            .field("exceptions", &DebugList::new(|| self.exceptions()))
+            .field_with("exceptions", debug_list(self.exceptions()))
             .field("annotations", &self.annotations())
             .field("type_annotations", &self.type_annotations())
             .field("parameter_annotations", &self.parameter_annotations())
             .field("annotation_default", &self.annotation_default())
-            .field("parameters", &DebugList::new(|| self.parameters()))
+            .field_with("parameters", debug_list(self.parameters()))
             .field("is_synthetic", &self.is_synthetic())
             .field("is_deprecated", &self.is_deprecated())
             .field("signature", &self.signature())
-            .field(
-                "other_attributes",
-                &DebugList::new(|| self.other_attributes()),
-            )
+            .field_with("other_attributes", debug_list(self.other_attributes()))
             .finish()
     }
 }

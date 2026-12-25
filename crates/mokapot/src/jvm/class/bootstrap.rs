@@ -3,9 +3,10 @@
 use std::{fmt, iter::FusedIterator};
 
 use crate::jvm::{
-    Class, ConstantVal, DebugList,
+    Class, ConstantVal,
     class::MethodHndl,
     constant_pool::{ConstantValueId, MethodHandleId},
+    debug_list,
 };
 
 #[derive(Debug, Clone)]
@@ -56,9 +57,9 @@ impl Eq for BootstrapMethod<'_> {}
 
 impl fmt::Debug for BootstrapMethod<'_> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        let mut debug = f.debug_struct("BootstrapMethod");
-        debug.field("method", &self.method());
-        debug.field("arguments", &DebugList::new(|| self.arguments()));
-        debug.finish()
+        f.debug_struct("BootstrapMethod")
+            .field("method", &self.method())
+            .field_with("arguments", debug_list(self.arguments()))
+            .finish()
     }
 }

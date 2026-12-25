@@ -5,12 +5,13 @@ use std::{fmt, iter::FusedIterator};
 use crate::{
     intrinsics::see_jvm_spec,
     jvm::{
-        Class, ConstantVal, DebugList, JavaStr, JavaString,
+        Class, ConstantVal, JavaStr, JavaString,
         annotation::{
             AnnotationData, Annotations, AnnotationsData, TypeAnnotationData, TypeAnnotations,
         },
         attribute::{Attribute, AttributeData},
         constant_pool::{ConstantValueId, FieldTypeId, Utf8Id},
+        debug_list,
         references::FieldRef,
     },
     types::field_type::FieldType,
@@ -147,10 +148,7 @@ impl fmt::Debug for Field<'_> {
             .field("signature", &self.signature())
             .field("annotations", &self.annotations())
             .field("type_annotations", &self.type_annotations())
-            .field(
-                "other_attributes",
-                &DebugList::new(|| self.other_attributes()),
-            )
+            .field_with("other_attributes", debug_list(self.other_attributes()))
             .finish()
     }
 }

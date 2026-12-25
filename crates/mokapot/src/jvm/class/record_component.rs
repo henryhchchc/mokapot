@@ -3,12 +3,13 @@
 use std::{fmt, iter::FusedIterator};
 
 use crate::jvm::{
-    Class, DebugList, JavaStr,
+    Class, JavaStr,
     annotation::{
         AnnotationData, Annotations, AnnotationsData, TypeAnnotationData, TypeAnnotations,
     },
     attribute::{Attribute, AttributeData},
     constant_pool::{FieldTypeId, Utf8Id},
+    debug_list,
 };
 use crate::types::field_type::FieldType;
 
@@ -91,10 +92,7 @@ impl fmt::Debug for RecordComponent<'_> {
             .field("signature", &self.signature())
             .field("annotations", &self.annotations())
             .field("type_annotations", &self.type_annotations())
-            .field(
-                "other_attributes",
-                &DebugList::new(|| self.other_attributes()),
-            )
+            .field_with("other_attributes", debug_list(self.other_attributes()))
             .finish()
     }
 }

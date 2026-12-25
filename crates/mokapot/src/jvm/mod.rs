@@ -20,7 +20,7 @@ mod constant_value;
 mod debug;
 mod view;
 pub(crate) use constant_pool::ConstantPool;
-pub(crate) use debug::DebugList;
+pub(crate) use debug::debug_list;
 
 mod string;
 pub use annotation::{

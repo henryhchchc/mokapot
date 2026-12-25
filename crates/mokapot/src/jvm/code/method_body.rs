@@ -11,10 +11,11 @@ use super::{InstructionData, InstructionList, ProgramCounter};
 use crate::{
     intrinsics::see_jvm_spec,
     jvm::{
-        Class, ConstantPool, DebugList, JavaStr,
+        Class, ConstantPool, JavaStr,
         annotation::{AnnotationsData, TypeAnnotationData, TypeAnnotations},
         attribute::{Attribute, AttributeData},
         constant_pool::{ClassId, FieldTypeId, ReferenceTypeId, Utf8Id},
+        debug_list,
         errors::ParseError,
         view::define_view_list,
     },
@@ -140,23 +141,18 @@ impl fmt::Debug for MethodBody<'_> {
             .field("max_stack", &self.max_stack())
             .field("max_locals", &self.max_locals())
             .field("instructions", &self.instructions())
-            .field(
-                "exception_table",
-                &DebugList::new(|| self.exception_table()),
-            )
+            .field_with("exception_table", debug_list(self.exception_table()))
             .field("line_number_table", &self.line_number_table())
             .field("local_variable_table", &self.local_variable_table())
-            .field(
-                "stack_map_table",
-                &self
-                    .stack_map_table()
-                    .map(|_| DebugList::new(|| self.stack_map_table().into_iter().flatten())),
-            )
+            .field_with("stack_map_table", |f| match self.stack_map_table() {
+                Some(frames) => f
+                    .debug_tuple("Some")
+                    .field_with(debug_list(frames))
+                    .finish(),
+                None => f.write_str("None"),
+            })
             .field("type_annotations", &self.type_annotations())
-            .field(
-                "other_attributes",
-                &DebugList::new(|| self.other_attributes()),
-            )
+            .field_with("other_attributes", debug_list(self.other_attributes()))
             .finish()
     }
 }

@@ -2,9 +2,10 @@
 use std::{fmt, iter::FusedIterator};
 
 use super::{
-    Class, ConstantVal, DebugList, JavaStr,
+    Class, ConstantVal, JavaStr,
     code::{LocalVariableId, ProgramCounter},
     constant_pool::{ConstantValueId, FieldTypeId, ReturnTypeId, Utf8Id},
+    debug_list,
     view::define_view_list,
 };
 use crate::{
@@ -203,9 +204,9 @@ impl fmt::Debug for Annotation<'_> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("Annotation")
             .field("annotation_type", &self.annotation_type())
-            .field(
+            .field_with(
                 "element_value_pairs",
-                &DebugList::new(|| self.element_value_pairs()),
+                debug_list(self.element_value_pairs()),
             )
             .finish()
     }
@@ -280,9 +281,9 @@ impl fmt::Debug for TypeAnnotation<'_> {
             .field("annotation_type", &self.annotation_type())
             .field("target_info", self.target_info())
             .field("target_path", &self.target_path())
-            .field(
+            .field_with(
                 "element_value_pairs",
-                &DebugList::new(|| self.element_value_pairs()),
+                debug_list(self.element_value_pairs()),
             )
             .finish()
     }
@@ -338,14 +339,8 @@ impl Eq for Annotations<'_> {}
 impl fmt::Debug for Annotations<'_> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("Annotations")
-            .field(
-                "runtime_visible",
-                &DebugList::new(|| self.runtime_visible()),
-            )
-            .field(
-                "runtime_invisible",
-                &DebugList::new(|| self.runtime_invisible()),
-            )
+            .field_with("runtime_visible", debug_list(self.runtime_visible()))
+            .field_with("runtime_invisible", debug_list(self.runtime_invisible()))
             .finish()
     }
 }
@@ -404,14 +399,8 @@ impl Eq for TypeAnnotations<'_> {}
 impl fmt::Debug for TypeAnnotations<'_> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("TypeAnnotations")
-            .field(
-                "runtime_visible",
-                &DebugList::new(|| self.runtime_visible()),
-            )
-            .field(
-                "runtime_invisible",
-                &DebugList::new(|| self.runtime_invisible()),
-            )
+            .field_with("runtime_visible", debug_list(self.runtime_visible()))
+            .field_with("runtime_invisible", debug_list(self.runtime_invisible()))
             .finish()
     }
 }
@@ -488,21 +477,27 @@ impl Eq for ParameterAnnotations<'_> {}
 impl fmt::Debug for ParameterAnnotations<'_> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("ParameterAnnotations")
-            .field(
+            .field_with(
                 "runtime_visible",
-                &DebugList::new(|| {
-                    self.runtime_visible()
-                        .map(|annotations| DebugList::new(move || annotations.clone()))
-                }),
+                debug_parameter_annotations(self.runtime_visible()),
             )
-            .field(
+            .field_with(
                 "runtime_invisible",
-                &DebugList::new(|| {
-                    self.runtime_invisible()
-                        .map(|annotations| DebugList::new(move || annotations.clone()))
-                }),
+                debug_parameter_annotations(self.runtime_invisible()),
             )
             .finish()
+    }
+}
+
+fn debug_parameter_annotations<'class>(
+    parameters: impl Iterator<Item = impl Iterator<Item = Annotation<'class>>>,
+) -> impl FnOnce(&mut fmt::Formatter<'_>) -> fmt::Result {
+    move |f| {
+        let mut list = f.debug_list();
+        for annotations in parameters {
+            list.entry_with(debug_list(annotations));
+        }
+        list.finish()
     }
 }
 
