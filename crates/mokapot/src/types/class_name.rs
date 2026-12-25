@@ -69,10 +69,9 @@ impl ClassName {
     /// Returns the unqualified name, preserving `$`, for example `Map$Entry`.
     #[must_use]
     pub fn unqualified_name(&self) -> &JavaStr {
-        self.as_java_str()
-            .split_ascii(b'/')
-            .next_back()
-            .unwrap_or(self.as_java_str())
+        let name = self.as_java_str();
+        name.rsplit_once_ascii(b'/')
+            .map_or(name, |(_, simple)| simple)
     }
 }
 

@@ -107,24 +107,14 @@ impl TryFrom<&JavaStr> for ReferenceType {
     /// Accepts `java/lang/String`, `Ljava/lang/String;`, and `[I`.
     #[doc = see_jvm_spec!(4, 4, 1)]
     fn try_from(s: &JavaStr) -> Result<Self, Self::Error> {
-        let bytes = s.as_bytes();
-        if bytes.starts_with(b"[") {
-            let ft = FieldType::try_from(s)?;
-            match ft {
-                FieldType::Array(inner) => Ok(Self::Array(inner)),
-                _ => Err(InvalidDescriptor),
+        match s.as_bytes() {
+            // Some class files use object descriptors in place of internal names.
+            [b'[', ..] | [b'L', .., b';'] => {
+                Self::try_from(FieldType::try_from(s)?).map_err(|_| InvalidDescriptor)
             }
-        } else if bytes.starts_with(b"L") && bytes.ends_with(b";") && bytes.len() > 2 {
-            // Lenient: strip L and ; to recover the binary name.
-            // Real-world class files (e.g. from javac) sometimes
-            // emit field descriptors here despite JVMS §4.4.1.
-            let inner =
-                JavaStr::from_cesu8(&bytes[1..bytes.len() - 1]).map_err(|_| InvalidDescriptor)?;
-            let class_name = ClassName::try_from(inner).map_err(|_| InvalidDescriptor)?;
-            Ok(Self::Class(class_name))
-        } else {
-            let class_name = ClassName::try_from(s).map_err(|_| InvalidDescriptor)?;
-            Ok(Self::Class(class_name))
+            _ => ClassName::try_from(s)
+                .map(Self::Class)
+                .map_err(|_| InvalidDescriptor),
         }
     }
 }

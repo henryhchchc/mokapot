@@ -74,25 +74,26 @@ impl JavaStr {
 
     pub(crate) fn split_once_ascii(&self, separator: u8) -> Option<(&Self, &Self)> {
         assert!(separator.is_ascii());
-        let index = self.bytes.iter().position(|&byte| byte == separator)?;
-        let (before, after) = self.bytes.split_at(index);
+        let (before, after) = self.bytes.split_once(|&byte| byte == separator)?;
         // SAFETY: ASCII separators cannot occur inside a multibyte sequence.
         Some(unsafe {
             (
                 Self::from_cesu8_unchecked(before),
-                Self::from_cesu8_unchecked(&after[1..]),
+                Self::from_cesu8_unchecked(after),
             )
         })
     }
 
-    pub(crate) fn split_ascii(&self, separator: u8) -> impl DoubleEndedIterator<Item = &Self> {
+    pub(crate) fn rsplit_once_ascii(&self, separator: u8) -> Option<(&Self, &Self)> {
         assert!(separator.is_ascii());
-        self.bytes
-            .split(move |&byte| byte == separator)
-            .map(|bytes| {
-                // SAFETY: ASCII separators cannot occur inside a multibyte sequence.
-                unsafe { Self::from_cesu8_unchecked(bytes) }
-            })
+        let (before, after) = self.bytes.rsplit_once(|&byte| byte == separator)?;
+        // SAFETY: ASCII separators cannot occur inside a multibyte sequence.
+        Some(unsafe {
+            (
+                Self::from_cesu8_unchecked(before),
+                Self::from_cesu8_unchecked(after),
+            )
+        })
     }
 
     pub(crate) fn replace_ascii(&self, from: u8, to: u8) -> JavaString {
@@ -401,32 +402,25 @@ mod tests {
     fn miri_split_once_ascii_preserves_encoding() {
         for bytes in VALID_STRINGS {
             let view = JavaStr::from_cesu8(bytes).unwrap();
-            if let Some((before, after)) = view.split_once_ascii(b'/') {
-                assert_eq!(bytes, [before.as_bytes(), b"/", after.as_bytes()].concat());
-                assert!(JavaStr::from_cesu8(before.as_bytes()).is_ok());
-                assert!(JavaStr::from_cesu8(after.as_bytes()).is_ok());
-            } else {
-                assert!(!bytes.contains(&b'/'));
+            for (split, expected) in [
+                (
+                    view.split_once_ascii(b'/'),
+                    bytes.split_once(|&b| b == b'/'),
+                ),
+                (
+                    view.rsplit_once_ascii(b'/'),
+                    bytes.rsplit_once(|&b| b == b'/'),
+                ),
+            ] {
+                assert_eq!(
+                    split.map(|(left, right)| (left.as_bytes(), right.as_bytes())),
+                    expected
+                );
+                if let Some((left, right)) = split {
+                    assert!(JavaStr::from_cesu8(left.as_bytes()).is_ok());
+                    assert!(JavaStr::from_cesu8(right.as_bytes()).is_ok());
+                }
             }
-        }
-    }
-
-    #[test]
-    fn miri_split_ascii_preserves_encoding() {
-        for bytes in VALID_STRINGS {
-            let view = JavaStr::from_cesu8(bytes).unwrap();
-            let parts: Vec<_> = view.split_ascii(b'/').collect();
-            for part in &parts {
-                assert!(JavaStr::from_cesu8(part.as_bytes()).is_ok());
-            }
-            assert_eq!(
-                parts
-                    .iter()
-                    .map(|part| part.as_bytes())
-                    .collect::<Vec<_>>()
-                    .join(&b'/'),
-                bytes
-            );
         }
     }
 

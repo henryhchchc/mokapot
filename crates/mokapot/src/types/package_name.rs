@@ -32,11 +32,8 @@ pub struct InvalidPackageName(String);
 
 impl PackageName {
     pub(super) fn from_class_name(name: &ClassName) -> Option<Self> {
-        let bytes = name.as_java_str().as_bytes();
-        let end = bytes.iter().rposition(|byte| *byte == b'/')?;
-        let package = JavaString::from_cesu8(bytes[..end].to_vec())
-            .expect("a class name prefix is valid modified UTF-8");
-        Some(Self(package))
+        let (package, _) = name.as_java_str().rsplit_once_ascii(b'/')?;
+        Some(Self(package.to_owned()))
     }
 
     /// Creates a named package in JVM internal form.
@@ -72,7 +69,7 @@ impl FromStr for PackageName {
     type Err = InvalidPackageName;
 
     fn from_str(name: &str) -> Result<Self, Self::Err> {
-        Self::new(JavaString::from(name.to_owned()))
+        Self::new(JavaStr::from_str(name).into_owned())
     }
 }
 

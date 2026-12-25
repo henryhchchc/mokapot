@@ -56,7 +56,7 @@ impl FromStr for ModuleName {
     type Err = InvalidModuleName;
 
     fn from_str(name: &str) -> Result<Self, Self::Err> {
-        Self::new(JavaString::from(name.to_owned()))
+        Self::new(JavaStr::from_str(name).into_owned())
     }
 }
 
