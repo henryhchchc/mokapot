@@ -6,4 +6,4 @@ mod resolution;
 pub mod type_hierarchy;
 
 pub use resolution::{ClassOrigin, InitError, ResolutionContext, ResolutionContextBuilder};
-pub use type_hierarchy::{ClassHierarchy, InterfaceImplHierarchy};
+pub use type_hierarchy::TypeHierarchy;

@@ -46,18 +46,43 @@ fn first_path_determines_classification() {
     assert_eq!(context.library_classes().count(), context.classes().len());
 }
 
-#[cfg(feature = "petgraph")]
 #[test]
-fn interfaces_impl() {
-    use mokapot::analysis::InterfaceImplHierarchy;
+fn inherited_interfaces_and_unresolved_parents() {
+    use mokapot::analysis::TypeHierarchy;
+    use mokapot::types::class_name::ClassName;
+    use std::collections::HashSet;
 
-    let classes = DirectoryClassPath::new(support::classes_dir());
     let context = ResolutionContext::builder()
-        .application_path(classes)
+        .application_path(DirectoryClassPath::new(support::classes_dir()))
         .build()
         .unwrap();
-    let hierarchy = InterfaceImplHierarchy::from_classes(context.classes());
-    let my_class = "org/mokapot/test/MyClass".parse().unwrap();
-    let implements = hierarchy.implemented_interfaces(&my_class);
-    assert!(implements.contains(&"java/io/Closeable".parse().unwrap()));
+    let hierarchy = TypeHierarchy::new(&context);
+    let [base, child, both, left, right] = ["Base", "Child", "Both", "Left", "Right"].map(|name| {
+        format!("org/mokapot/test/Hierarchy${name}")
+            .parse::<ClassName>()
+            .unwrap()
+    });
+    let closeable = "java/io/Closeable".parse().unwrap();
+    let object = "java/lang/Object".parse().unwrap();
+
+    assert_eq!(hierarchy.direct_supertypes(&child), [&base]);
+    assert_eq!(hierarchy.direct_subtypes(&both), [&base]);
+    assert_eq!(hierarchy.direct_supertypes(&both), [&left, &right]);
+    assert_eq!(
+        hierarchy.super_classes(&child).collect::<Vec<_>>(),
+        [&base, &object]
+    );
+    assert_eq!(hierarchy.subclasses(&base).collect::<Vec<_>>(), [&child]);
+    let interfaces = hierarchy.implemented_interfaces(&child).collect::<Vec<_>>();
+    assert_eq!(interfaces.len(), 4);
+    assert_eq!(
+        HashSet::from_iter(interfaces),
+        HashSet::from([&both, &left, &right, &closeable])
+    );
+    assert_eq!(
+        hierarchy.implementers(&left).collect::<HashSet<_>>(),
+        HashSet::from([&base, &child])
+    );
+    assert!(hierarchy.subtypes(&closeable).any(|name| name == &child));
+    assert_eq!(hierarchy.direct_supertypes(&closeable).len(), 0);
 }

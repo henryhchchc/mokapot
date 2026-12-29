@@ -28,7 +28,7 @@ pub enum ClassOrigin {
 ///
 /// ```no_run
 /// use mokapot::{
-///     analysis::{ClassHierarchy, ResolutionContext},
+///     analysis::{ResolutionContext, TypeHierarchy},
 ///     jvm::class_loader::class_paths::DirectoryClassPath,
 /// };
 ///
@@ -36,7 +36,7 @@ pub enum ClassOrigin {
 ///     .application_path(DirectoryClassPath::new("classes"))
 ///     .library_paths(["dependencies", "platform"].map(DirectoryClassPath::new))
 ///     .build()?;
-/// let hierarchy = ClassHierarchy::from_classes(context.classes());
+/// let hierarchy = TypeHierarchy::new(&context);
 /// # Ok::<_, mokapot::analysis::InitError>(())
 /// ```
 #[derive(Debug)]
