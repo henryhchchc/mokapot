@@ -11,7 +11,7 @@ use crate::types::class_name::ClassName;
 
 use super::ProgramCounter;
 use crate::{
-    intrinsics::{enum_discriminant, see_jvm_spec},
+    intrinsics::see_jvm_spec,
     jvm::{
         ConstantPool, ConstantVal, JavaStr,
         constant_pool::{
@@ -85,6 +85,18 @@ macro_rules! define_instructions {
         }
 
         impl Instruction<'_> {
+            /// Gets the opcode.
+            #[must_use]
+            pub const fn opcode(self) -> u8 {
+                match self {
+                    $(Self::$unit => $unit_opcode,)*
+                    $(Self::$copy(..) => $copy_opcode,)*
+                    $(Self::$pooled(..) => $pool_opcode,)*
+                    $(Self::$structured { .. } => $structured_opcode,)*
+                    $(Self::$custom { .. } => $custom_opcode,)*
+                }
+            }
+
             /// Gets the name of the instruction.
             #[must_use]
             pub const fn name<'a>(&self) -> &'a str {
@@ -144,13 +156,6 @@ impl Instruction<'_> {
     pub(crate) fn tableswitch_high(low: i32, target_count: usize) -> Option<i32> {
         let offset = i128::try_from(target_count.checked_sub(1)?).ok()?;
         i32::try_from(i128::from(low) + offset).ok()
-    }
-
-    /// Gets the opcode.
-    #[must_use]
-    pub const fn opcode(self) -> u8 {
-        // SAFETY: Self is repr(u8) so it should be fine
-        unsafe { enum_discriminant(&self) }
     }
 }
 

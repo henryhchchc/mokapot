@@ -19,22 +19,6 @@ pub(crate) use iter::ExactSizeIteratorExt;
 pub(crate) use macros::see_jvm_spec;
 pub use queued_map::QueuedMap;
 
-/// Gets the discriminant of an enum.
-///
-/// # Safety:
-/// This function is safe to call as long as the enum is marked `repr(D)`.
-///
-pub(crate) const unsafe fn enum_discriminant<T, D>(value: &T) -> D
-where
-    D: Copy,
-{
-    // Because `Self` is marked `repr(D)`, its layout is a `repr(C)` `union`
-    // between `repr(C)` structs, each of which has the `u8` discriminant as its first
-    // field, so we can read the discriminant without offsetting the pointer.
-    // See https://doc.rust-lang.org/std/mem/fn.discriminant.html#accessing-the-numeric-value-of-the-discriminant
-    unsafe { *std::ptr::from_ref(value).cast::<D>() }
-}
-
 pub(crate) fn hashset_partial_order<T>(lhs: &HashSet<T>, rhs: &HashSet<T>) -> Option<cmp::Ordering>
 where
     T: Hash + Eq,
