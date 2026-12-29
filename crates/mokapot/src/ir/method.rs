@@ -101,7 +101,7 @@ pub struct MethodEntry {
 
 #[cfg(feature = "petgraph")]
 mod petgraph_impl {
-    use crate::ir::{BlockId, MokaIRMethod, Successor};
+    use crate::ir::{BlockId, MokaIRMethod};
     use petgraph::visit::{GraphBase, IntoNeighbors, Visitable};
     use std::collections::HashSet;
 
@@ -117,7 +117,7 @@ mod petgraph_impl {
             let successors: Vec<_> = self
                 .block(a)
                 .into_iter()
-                .flat_map(|bb| bb.terminator.arms().filter_map(Successor::block_target))
+                .flat_map(|bb| bb.terminator.block_targets())
                 .collect();
             successors.into_iter()
         }

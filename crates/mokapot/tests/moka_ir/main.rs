@@ -8,7 +8,7 @@ use std::collections::{HashSet, VecDeque};
 use mokapot::{
     ir::{
         BasicBlock, BlockId, InstructionLocation, InstructionRef, MokaIRMethod, Operation,
-        Successor, Terminator, expression::Expression,
+        Terminator, expression::Expression,
     },
     jvm::{Class, ConstantVal, code::ProgramCounter},
 };
@@ -43,12 +43,7 @@ fn reachable_blocks<'ir, 'class>(
             continue;
         }
         let block = ir.block(id).expect("a successor belongs to its method");
-        pending.extend(
-            block
-                .terminator
-                .successors()
-                .filter_map(Successor::block_target),
-        );
+        pending.extend(block.terminator.block_targets());
         result.push((id, block));
     }
     result

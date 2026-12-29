@@ -24,6 +24,13 @@ pub struct BasicBlock<'class> {
     pub terminator: Terminator<'class>,
 }
 
+impl<'class> BasicBlock<'class> {
+    /// Iterates in execution order, including the operation attempted by a final [`Terminator::Try`].
+    pub fn iter_operations(&self) -> impl Iterator<Item = &Operation<'class>> {
+        self.operations.iter().chain(self.terminator.operation())
+    }
+}
+
 /// The semantic role of a basic block.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum BlockKind {

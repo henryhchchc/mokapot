@@ -1,6 +1,6 @@
 use std::{fmt, slice};
 
-use super::{Operation, Successor, ValueId};
+use super::{BlockId, Operation, Successor, ValueId};
 
 /// A structurally valid control-flow operation ending a basic block.
 ///
@@ -93,26 +93,6 @@ impl<'class, Arm> Terminator<'class, Arm> {
         }
     }
 
-    /// Iterates over outgoing arms in semantic order.
-    pub(super) fn arms(&self) -> impl Iterator<Item = &Arm> {
-        let (head, tail): (&[_], &[_]) = match self {
-            Self::Goto { target } => (slice::from_ref(target), &[]),
-            Self::Branch { taken, otherwise } => {
-                (slice::from_ref(taken), slice::from_ref(otherwise))
-            }
-            Self::Switch { cases, default } => (cases, slice::from_ref(default)),
-            Self::Try {
-                normal,
-                exceptional,
-                ..
-            } => (slice::from_ref(normal), exceptional),
-            Self::Return { exceptional, .. } | Self::Throw { exceptional, .. } => {
-                (&[], exceptional)
-            }
-        };
-        head.iter().chain(tail)
-    }
-
     /// Iterates mutably over outgoing arms in semantic order.
     pub(super) fn arms_mut(&mut self) -> impl Iterator<Item = &mut Arm> {
         let (head, tail): (&mut [_], &mut [_]) = match self {
@@ -137,7 +117,27 @@ impl<'class, Arm> Terminator<'class, Arm> {
 impl<'class> Terminator<'class> {
     /// Iterates over outgoing arms in semantic order.
     pub fn successors(&self) -> impl Iterator<Item = &Successor<'class>> {
-        self.arms()
+        let (head, tail): (&[_], &[_]) = match self {
+            Self::Goto { target } => (slice::from_ref(target), &[]),
+            Self::Branch { taken, otherwise } => {
+                (slice::from_ref(taken), slice::from_ref(otherwise))
+            }
+            Self::Switch { cases, default } => (cases, slice::from_ref(default)),
+            Self::Try {
+                normal,
+                exceptional,
+                ..
+            } => (slice::from_ref(normal), exceptional),
+            Self::Return { exceptional, .. } | Self::Throw { exceptional, .. } => {
+                (&[], exceptional)
+            }
+        };
+        head.iter().chain(tail)
+    }
+
+    /// Yields block targets in arm order, retaining repeated targets and skipping unwind exits.
+    pub fn block_targets(&self) -> impl Iterator<Item = BlockId> + '_ {
+        self.successors().filter_map(Successor::block_target)
     }
 
     /// Returns the operation attempted by this terminator, if any.

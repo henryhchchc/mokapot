@@ -1,7 +1,6 @@
 #![allow(missing_docs, clippy::ignore_without_reason)]
 
 use std::{
-    collections::HashSet,
     env, fs,
     hash::{DefaultHasher, Hash, Hasher},
     path::{Path, PathBuf},
@@ -79,28 +78,15 @@ fn test_jdk_classes<const BIN: u64>() {
 
 /// Counts the predicates guarding the successors reachable from the entry
 /// block, which is what the path-condition analysis cost grows with.
-fn reachable_predicate_count(ir_method: &MokaIRMethod) -> usize {
-    let mut pending = vec![ir_method.entry.block];
-    let mut visited = HashSet::new();
-    let mut count = 0;
-    while let Some(block) = pending.pop() {
-        if !visited.insert(block) {
-            continue;
-        }
-        let terminator = &ir_method
-            .block(block)
-            .expect("successor blocks belong to the method")
-            .terminator;
-        for successor in terminator.successors() {
-            if let Some(target) = successor.block_target() {
-                pending.push(target);
-            }
-            if let Some(ControlTransfer::Conditional(guard)) = successor.transfer() {
-                count += guard.predicate_count();
-            }
-        }
-    }
-    count
+fn reachable_predicate_count(method: &MokaIRMethod) -> usize {
+    method
+        .blocks()
+        .flat_map(|(_, block)| block.terminator.successors())
+        .filter_map(|arm| match arm.transfer() {
+            Some(ControlTransfer::Conditional(guard)) => Some(guard.predicate_count()),
+            _ => None,
+        })
+        .sum()
 }
 
 fn test_a_class(class: &Class, variable_count_limit: usize) {

@@ -26,7 +26,7 @@ pub(super) fn canonicalize_values(
     let entry_arguments = blocks[&entry.block].parameters.iter().zip(&entry.arguments);
     let edge_arguments = blocks
         .values()
-        .flat_map(|block| block.terminator.arms())
+        .flat_map(|block| block.terminator.successors())
         .filter_map(|edge| match edge {
             Successor::Block {
                 target, arguments, ..

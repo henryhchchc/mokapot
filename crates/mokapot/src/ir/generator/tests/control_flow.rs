@@ -87,7 +87,7 @@ fn switches_preserve_ordered_parallel_arms_and_case_guards() {
         let arms = switch.successors().collect::<Vec<_>>();
         assert_eq!(arms.len(), 3);
         let target = arms[0].block_target().unwrap();
-        assert!(arms.iter().all(|arm| arm.block_target() == Some(target)));
+        assert!(switch.block_targets().eq([target; 3]));
         for (arm, case) in arms.iter().zip(cases) {
             assert_eq!(arm.transfer(), Some(&case_guard(case)));
         }
@@ -151,7 +151,15 @@ fn fallible_exit_keeps_normal_then_ordered_handler_arms() {
     ];
     let fixture = method_with_pool(pool, body, "()V", table);
     let ir = build(&fixture).unwrap();
-    let fallible = &ir.block(ir.entry.block).unwrap().terminator;
+    let entry = ir.block(ir.entry.block).unwrap();
+    let fallible = &entry.terminator;
+    assert_matches!(
+        entry.iter_operations().collect::<Vec<_>>().as_slice(),
+        [
+            Operation::Definition(_, Expression::Const(ConstantVal::Null)),
+            Operation::Definition(_, Expression::Conversion(_)),
+        ]
+    );
 
     assert_matches!(fallible, Terminator::Try { .. });
     assert_eq!(entry_origin(&ir), Some(1.into()));

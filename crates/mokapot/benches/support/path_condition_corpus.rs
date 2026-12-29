@@ -1,7 +1,4 @@
-use std::{
-    collections::{BTreeMap, HashSet},
-    io,
-};
+use std::{collections::BTreeMap, io};
 
 use mokapot::ir::{ControlTransfer, MokaIRMethod};
 
@@ -17,25 +14,14 @@ pub fn predicate_limit(value: Option<&str>) -> io::Result<usize> {
 // Keep the metric identical to the JDK smoke tests: count occurrences across arms,
 // rather than deduplicating predicates across the method.
 pub fn reachable_predicate_count(method: &MokaIRMethod) -> usize {
-    let mut pending = vec![method.entry.block];
-    let mut visited = HashSet::new();
-    let mut count = 0;
-    while let Some(block) = pending.pop() {
-        if !visited.insert(block) {
-            continue;
-        }
-        let terminator = &method
-            .block(block)
-            .expect("successor blocks belong to the method")
-            .terminator;
-        for successor in terminator.successors() {
-            pending.extend(successor.block_target());
-            if let Some(ControlTransfer::Conditional(guard)) = successor.transfer() {
-                count += guard.predicate_count();
-            }
-        }
-    }
-    count
+    method
+        .blocks()
+        .flat_map(|(_, block)| block.terminator.successors())
+        .filter_map(|arm| match arm.transfer() {
+            Some(ControlTransfer::Conditional(guard)) => Some(guard.predicate_count()),
+            _ => None,
+        })
+        .sum()
 }
 
 #[derive(Default)]

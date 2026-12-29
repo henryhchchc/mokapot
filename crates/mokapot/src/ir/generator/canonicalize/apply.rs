@@ -3,7 +3,7 @@
 use std::collections::HashMap;
 
 use super::Substitutions;
-use crate::ir::{BasicBlock, BlockId, BlockKind, MethodEntry, Successor, ValueId};
+use crate::ir::{BasicBlock, BlockId, MethodEntry, Successor, ValueId};
 
 /// Drops eliminated parameters and rewrites uses to their canonical values.
 pub(super) fn apply_substitutions(
@@ -11,87 +11,55 @@ pub(super) fn apply_substitutions(
     entry: &mut MethodEntry,
     blocks: &mut HashMap<BlockId, BasicBlock>,
 ) {
-    let removed_indices: HashMap<_, _> = blocks
-        .iter_mut()
-        .filter_map(|(&id, block)| {
-            let mut removed = Vec::new();
-            let mut index = 0;
-            block.parameters.retain(|parameter| {
-                let eliminate = substitutions.contains_key(&parameter.value);
-                if eliminate {
-                    removed.push(index);
-                }
-                index += 1;
-                !eliminate
-            });
-            (!removed.is_empty()).then_some((id, removed))
-        })
-        .collect();
-    let canonical = |value| substitutions.get(&value).copied().unwrap_or(value);
-
-    rewrite_arguments(
-        &mut entry.arguments,
-        entry.block,
-        &removed_indices,
-        &canonical,
-    );
-    for block in blocks.values_mut() {
-        rewrite_block(block, &removed_indices, &canonical);
-    }
-}
-
-fn rewrite_block(
-    block: &mut BasicBlock,
-    removed_indices: &HashMap<BlockId, Vec<usize>>,
-    canonical: &impl Fn(ValueId) -> ValueId,
-) {
-    let BasicBlock {
-        kind,
-        parameters: _,
-        operations,
-        terminator,
-    } = block;
-    if let BlockKind::LandingPad { exception } = kind {
-        *exception = canonical(*exception);
-    }
-    for operation in operations {
-        operation.remap_values(canonical);
-    }
-    terminator.remap_values(canonical);
-    for edge in terminator.arms_mut() {
-        if let Successor::Block {
-            target,
-            arguments,
-            transfer,
-            ..
-        } = edge
-        {
-            rewrite_arguments(arguments, *target, removed_indices, canonical);
-            transfer.remap_values(canonical);
+    let mut masks = HashMap::new();
+    for (&id, block) in blocks.iter_mut() {
+        let mut keep = Vec::with_capacity(block.parameters.len());
+        block.parameters.retain(|parameter| {
+            let retained = !substitutions.contains_key(&parameter.value);
+            keep.push(retained);
+            retained
+        });
+        if keep.len() != block.parameters.len() {
+            masks.insert(id, keep);
         }
     }
-}
 
-fn rewrite_arguments(
-    arguments: &mut Vec<ValueId>,
-    target: BlockId,
-    removed_indices: &HashMap<BlockId, Vec<usize>>,
-    canonical: &impl Fn(ValueId) -> ValueId,
-) {
-    if arguments.is_empty() {
-        return;
-    }
-    if let Some(removed) = removed_indices.get(&target) {
-        let mut removed = removed.iter().copied().peekable();
-        let mut index = 0;
-        arguments.retain(|_| {
-            let keep = removed.next_if_eq(&index).is_none();
-            index += 1;
+    let canonical = |value| substitutions.get(&value).copied().unwrap_or(value);
+    let rewrite_arguments = |target: BlockId, arguments: &mut Vec<ValueId>| {
+        let Some(mask) = masks.get(&target) else {
+            for argument in arguments {
+                *argument = canonical(*argument);
+            }
+            return;
+        };
+        debug_assert_eq!(mask.len(), arguments.len());
+        let mut slots = mask.iter();
+        arguments.retain_mut(|argument| {
+            let keep = *slots.next().expect("one slot per argument");
+            if keep {
+                *argument = canonical(*argument);
+            }
             keep
         });
-    }
-    for argument in arguments {
-        *argument = canonical(*argument);
+    };
+
+    rewrite_arguments(entry.block, &mut entry.arguments);
+    for block in blocks.values_mut() {
+        for operation in &mut block.operations {
+            operation.remap_uses(&canonical);
+        }
+        block.terminator.remap_uses(&canonical);
+        for arm in block.terminator.arms_mut() {
+            if let Successor::Block {
+                target,
+                arguments,
+                transfer,
+            } = arm
+            {
+                rewrite_arguments(*target, arguments);
+                transfer.remap_uses(&canonical);
+            }
+        }
     }
 }
 
@@ -106,10 +74,10 @@ mod tests {
         let [b0, b1] = ids(0);
         let ops = [def(result, MathOperation::Increment(kept, 1))];
         let mut blocks = HashMap::from([
-            bb(b0, [kept, dead], &ops, ret(dead)),
-            code(b1, goto(b0, [back_edge, dead_arg])),
+            bb(b0, [dead, kept], &ops, ret(dead)),
+            code(b1, goto(b0, [dead_arg, back_edge])),
         ]);
-        let mut entry = method_entry(b0, [kept_arg, dead_arg]);
+        let mut entry = method_entry(b0, [dead_arg, kept_arg]);
         let substitutions = HashMap::from([(dead, dead_arg)]);
         apply_substitutions(&substitutions, &mut entry, &mut blocks);
 

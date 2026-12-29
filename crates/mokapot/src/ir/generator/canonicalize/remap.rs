@@ -2,7 +2,7 @@
 
 use crate::ir::{
     ControlTransfer, Operation, Terminator, ValueId,
-    condition::{BranchGuard, PredicateOperand},
+    condition::PredicateOperand,
     expression::{
         ArrayOperation, Conversion, Expression, FieldAccess, InvocationKind, LockOperation,
         MathOperation,
@@ -14,19 +14,15 @@ fn remap_value(value: &mut ValueId, remap: &impl Fn(ValueId) -> ValueId) {
 }
 
 impl Operation<'_> {
-    pub(super) fn remap_values(&mut self, remap: &impl Fn(ValueId) -> ValueId) {
+    pub(super) fn remap_uses(&mut self, remap: &impl Fn(ValueId) -> ValueId) {
         match self {
-            Self::Definition(value, expr) => {
-                remap_value(value, remap);
-                expr.remap_values(remap);
-            }
-            Self::Effect(expr) => expr.remap_values(remap),
+            Self::Definition(_, expr) | Self::Effect(expr) => expr.remap_uses(remap),
         }
     }
 }
 
 impl Terminator<'_> {
-    pub(super) fn remap_values(&mut self, remap: &impl Fn(ValueId) -> ValueId) {
+    pub(super) fn remap_uses(&mut self, remap: &impl Fn(ValueId) -> ValueId) {
         match self {
             Self::Throw { value, .. }
             | Self::Return {
@@ -36,36 +32,29 @@ impl Terminator<'_> {
             | Self::Branch { .. }
             | Self::Switch { .. }
             | Self::Return { value: None, .. } => {}
-            Self::Try { operation, .. } => operation.remap_values(remap),
+            Self::Try { operation, .. } => operation.remap_uses(remap),
         }
     }
 }
 
 impl ControlTransfer<'_> {
-    pub(super) fn remap_values(&mut self, remap: &impl Fn(ValueId) -> ValueId) {
+    pub(super) fn remap_uses(&mut self, remap: &impl Fn(ValueId) -> ValueId) {
         let Self::Conditional(guard) = self else {
             return;
         };
-        let remap_path_value = |value: &mut PredicateOperand<'_>| {
-            if let PredicateOperand::Value(value) = value {
-                remap_value(value, remap);
-            }
-        };
-        let old = std::mem::replace(guard, BranchGuard::tautology());
-        *guard = old
-            .into_iter()
-            .map(|literal| {
-                literal.map(|mut predicate| {
-                    predicate.for_each_value_mut(remap_path_value);
-                    predicate
-                })
-            })
-            .collect();
+        guard.map_predicates(|mut predicate| {
+            predicate.for_each_value_mut(|operand| {
+                if let PredicateOperand::Value(value) = operand {
+                    remap_value(value, remap);
+                }
+            });
+            predicate
+        });
     }
 }
 
 impl Expression<'_> {
-    fn remap_values(&mut self, remap: &impl Fn(ValueId) -> ValueId) {
+    fn remap_uses(&mut self, remap: &impl Fn(ValueId) -> ValueId) {
         match self {
             Self::Const(_) | Self::New(_) => {}
             Self::Call { kind, args, .. } => {
@@ -84,10 +73,10 @@ impl Expression<'_> {
                     remap_value(value, remap);
                 }
             }
-            Self::Math(operation) => operation.remap_values(remap),
-            Self::Field(access) => access.remap_values(remap),
-            Self::Array(operation) => operation.remap_values(remap),
-            Self::Conversion(operation) => operation.remap_values(remap),
+            Self::Math(operation) => operation.remap_uses(remap),
+            Self::Field(access) => access.remap_uses(remap),
+            Self::Array(operation) => operation.remap_uses(remap),
+            Self::Conversion(operation) => operation.remap_uses(remap),
             Self::Synchronization(operation) => match operation {
                 LockOperation::Acquire(value) | LockOperation::Release(value) => {
                     remap_value(value, remap);
@@ -98,7 +87,7 @@ impl Expression<'_> {
 }
 
 impl MathOperation {
-    fn remap_values(&mut self, remap: &impl Fn(ValueId) -> ValueId) {
+    fn remap_uses(&mut self, remap: &impl Fn(ValueId) -> ValueId) {
         match self {
             Self::Add(lhs, rhs)
             | Self::Subtract(lhs, rhs)
@@ -124,7 +113,7 @@ impl MathOperation {
 }
 
 impl FieldAccess<'_> {
-    fn remap_values(&mut self, remap: &impl Fn(ValueId) -> ValueId) {
+    fn remap_uses(&mut self, remap: &impl Fn(ValueId) -> ValueId) {
         match self {
             Self::ReadStatic { .. } => {}
             Self::WriteStatic { value, .. } => remap_value(value, remap),
@@ -140,7 +129,7 @@ impl FieldAccess<'_> {
 }
 
 impl ArrayOperation<'_> {
-    fn remap_values(&mut self, remap: &impl Fn(ValueId) -> ValueId) {
+    fn remap_uses(&mut self, remap: &impl Fn(ValueId) -> ValueId) {
         match self {
             Self::New { length, .. } => remap_value(length, remap),
             Self::Length { array_ref } => remap_value(array_ref, remap),
@@ -167,7 +156,7 @@ impl ArrayOperation<'_> {
 }
 
 impl Conversion<'_> {
-    fn remap_values(&mut self, remap: &impl Fn(ValueId) -> ValueId) {
+    fn remap_uses(&mut self, remap: &impl Fn(ValueId) -> ValueId) {
         let value = match self {
             Self::Int2Long(value)
             | Self::Int2Float(value)
@@ -218,7 +207,7 @@ mod tests {
                     new_argument
                 }
             };
-            operation.remap_values(&remap);
+            operation.remap_uses(&remap);
             let expected = effect(call(expected_kind, &method, [new_argument]));
             assert_eq!(operation, expected);
         }

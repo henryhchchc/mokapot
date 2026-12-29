@@ -16,8 +16,10 @@ fn unhandled_exceptions_target_the_method_unwind_exit() {
     let fixture = method_with_pool(pool, body, "(Ljava/lang/Object;)Ljava/lang/Object;", vec![]);
     let ir = build(&fixture).unwrap();
     for pc in [1, 4] {
+        let exit = terminator_at(&ir, pc.into());
+        assert_eq!(exit.block_targets().count(), 1);
         assert_matches!(
-            terminator_at(&ir, pc.into()),
+            exit,
             Terminator::Try { exceptional, .. } if exceptional == &[Successor::Unwind]
         );
     }

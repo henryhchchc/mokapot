@@ -77,6 +77,16 @@ impl<P> BranchGuard<P> {
         })
     }
 
+    pub(crate) fn map_predicates(&mut self, mut map: impl FnMut(P) -> P)
+    where
+        P: Hash + Eq,
+    {
+        self.0 = std::mem::take(&mut self.0)
+            .into_iter()
+            .map(|literal| literal.map(&mut map))
+            .collect();
+    }
+
     /// Returns the number of unique predicates referenced by this guard.
     #[must_use]
     pub fn predicate_count(&self) -> usize

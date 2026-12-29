@@ -27,11 +27,7 @@ fn loop_handler_receives_the_pre_instruction_category_2_local() {
         .map(|(_, block)| block)
         .find(|block| matches!(block.kind, BlockKind::LandingPad { .. }))
         .expect("the division has an exception handler");
-    let target = pad
-        .terminator
-        .successors()
-        .find_map(Successor::block_target)
-        .unwrap();
+    let target = pad.terminator.block_targets().next().unwrap();
     let caught = ir.block(target).unwrap();
     assert!(
         matches!(caught.terminator, Terminator::Return { value: Some(value), .. } if value == total.value)
@@ -47,12 +43,10 @@ fn method_ir<'class>(class: &'class Class, name: &str) -> MokaIRMethod<'class> {
 }
 
 fn operations<'ir, 'class>(ir: &'ir MokaIRMethod<'class>) -> Vec<&'ir Operation<'class>> {
-    let mut operations = Vec::new();
-    for (_, block) in reachable_blocks(ir) {
-        operations.extend(&block.operations);
-        operations.extend(block.terminator.operation());
-    }
-    operations
+    reachable_blocks(ir)
+        .into_iter()
+        .flat_map(|(_, block)| block.iter_operations())
+        .collect()
 }
 
 fn definition<'ir, 'class>(
