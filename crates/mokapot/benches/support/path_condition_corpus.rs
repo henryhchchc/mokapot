@@ -1,27 +1,21 @@
 use std::{collections::BTreeMap, io};
 
-use mokapot::ir::{ControlTransfer, MokaIRMethod};
+use mokapot::ir::MokaIRMethod;
+
+#[path = "predicates.rs"]
+mod predicates;
+use predicates::{DEFAULT_PREDICATE_LIMIT, reachable_predicate_count};
 
 pub fn predicate_limit(value: Option<&str>) -> io::Result<usize> {
-    value.unwrap_or("16").parse().map_err(|error| {
+    let Some(value) = value else {
+        return Ok(DEFAULT_PREDICATE_LIMIT);
+    };
+    value.parse().map_err(|error| {
         io::Error::new(
             io::ErrorKind::InvalidInput,
             format!("invalid JDK_BENCH_MAX_PREDICATES: {error}"),
         )
     })
-}
-
-// Keep the metric identical to the JDK smoke tests: count occurrences across arms,
-// rather than deduplicating predicates across the method.
-pub fn reachable_predicate_count(method: &MokaIRMethod) -> usize {
-    method
-        .blocks()
-        .flat_map(|(_, block)| block.terminator.successors())
-        .filter_map(|arm| match arm.transfer() {
-            Some(ControlTransfer::Conditional(guard)) => Some(guard.predicate_count()),
-            _ => None,
-        })
-        .sum()
 }
 
 #[derive(Default)]

@@ -7,11 +7,12 @@ use std::{
 };
 
 use mokapot::{
-    analysis::path_condition::PathCondition,
-    ir::{ControlTransfer, MokaIRMethod},
-    jvm::Class,
-    types::Descriptor,
+    analysis::path_condition::PathCondition, ir::MokaIRMethod, jvm::Class, types::Descriptor,
 };
+
+#[path = "../benches/support/predicates.rs"]
+mod predicates;
+use predicates::{DEFAULT_PREDICATE_LIMIT, reachable_predicate_count};
 
 /// Declares one sharded test per bin, and derives `BIN_COUNT` from the list so
 /// that the shard count and the tests cannot drift apart.
@@ -63,33 +64,18 @@ fn test_jdk_classes<const BIN: u64>() {
         root.display()
     );
 
-    let variable_count_limit = 16;
-
     // Process classes sequentially within each shard to bound memory use.
     // Nextest runs the shards in separate processes.
     for class_file in shard {
         let bytes = fs::read(&class_file).unwrap();
         match Class::from_bytes(&bytes) {
-            Ok(class) => test_a_class(&class, variable_count_limit),
+            Ok(class) => test_a_class(&class),
             Err(e) => panic!("Failed to parse {}: {e}", class_file.display()),
         }
     }
 }
 
-/// Counts the predicates guarding the successors reachable from the entry
-/// block, which is what the path-condition analysis cost grows with.
-fn reachable_predicate_count(method: &MokaIRMethod) -> usize {
-    method
-        .blocks()
-        .flat_map(|(_, block)| block.terminator.successors())
-        .filter_map(|arm| match arm.transfer() {
-            Some(ControlTransfer::Conditional(guard)) => Some(guard.predicate_count()),
-            _ => None,
-        })
-        .sum()
-}
-
-fn test_a_class(class: &Class, variable_count_limit: usize) {
+fn test_a_class(class: &Class) {
     for method in class.methods() {
         let Some(body) = method.body() else {
             continue;
@@ -110,7 +96,7 @@ fn test_a_class(class: &Class, variable_count_limit: usize) {
             );
         });
 
-        if reachable_predicate_count(&ir_method) <= variable_count_limit {
+        if reachable_predicate_count(&ir_method) <= DEFAULT_PREDICATE_LIMIT {
             let _ = PathCondition::analyze(&ir_method);
         }
     }
