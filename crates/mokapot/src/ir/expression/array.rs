@@ -1,5 +1,3 @@
-use std::fmt;
-
 use derive_more::Display;
 use itertools::Itertools;
 
@@ -7,22 +5,12 @@ use super::ValueId;
 use crate::types::{field_type::PrimitiveType, reference_type::ReferenceType};
 
 /// The component type of a single-dimension array allocation.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Display)]
 pub enum ArrayElementType<'class> {
     /// A primitive component.
     Primitive(PrimitiveType),
     /// A class, interface, or array component.
     Reference(&'class ReferenceType),
-}
-
-impl fmt::Display for ArrayElementType<'_> {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Self::Primitive(primitive) => primitive.fmt(f),
-            Self::Reference(ReferenceType::Class(class)) => class.fmt(f),
-            Self::Reference(ReferenceType::Array(component)) => write!(f, "{component}[]"),
-        }
-    }
 }
 
 /// An operation on an array.
@@ -39,7 +27,7 @@ pub enum Operation<'class> {
     /// Create a new multidimensional array.
     #[display(
         "new {}[{}]",
-        ArrayElementType::Reference(array_type),
+        array_type,
         dimensions.iter().map(ToString::to_string).join(", ")
     )]
     NewMultiDim {

@@ -38,7 +38,7 @@ fn test_parse_my_class() {
     assert_eq!(2, my_class.fields().len());
     assert!(
         my_class
-            .get_field("test", FieldType::Base(PrimitiveType::Long))
+            .get_field("test", FieldType::Primitive(PrimitiveType::Long))
             .is_some()
     );
 
@@ -52,7 +52,7 @@ fn test_parse_my_class() {
         .expect("Cannot find main method");
     assert_eq!(ReturnType::Void, main_method.descriptor().return_type);
     assert_eq!(
-        FieldType::from("java/lang/String".parse::<ClassName>().unwrap()).into_array_type(),
+        "[Ljava/lang/String;".parse::<FieldType>().unwrap(),
         main_method.descriptor().parameters_types[0]
     );
 }
@@ -102,25 +102,25 @@ fn parse_record() {
     let component = rec_iter.next().unwrap();
     assert_eq!(component.name().to_str().unwrap(), "x");
     assert_eq!(
-        FieldType::Base(PrimitiveType::Int),
+        FieldType::Primitive(PrimitiveType::Int),
         *component.component_type()
     );
     let component = rec_iter.next().unwrap();
     assert_eq!(component.name().to_str().unwrap(), "y");
     assert_eq!(
-        FieldType::Base(PrimitiveType::Int),
+        FieldType::Primitive(PrimitiveType::Int),
         *component.component_type()
     );
     let component = rec_iter.next().unwrap();
     assert_eq!(component.name().to_str().unwrap(), "z");
     assert_eq!(
-        FieldType::Base(PrimitiveType::Double),
+        FieldType::Primitive(PrimitiveType::Double),
         *component.component_type()
     );
     let component = rec_iter.next().unwrap();
     assert_eq!(component.name().to_str().unwrap(), "description");
     assert_eq!(
-        FieldType::Object("java/lang/String".parse().unwrap()),
+        FieldType::from("java/lang/String".parse::<ClassName>().unwrap()),
         *component.component_type()
     );
     assert!(rec_iter.next().is_none());

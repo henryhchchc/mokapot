@@ -209,8 +209,8 @@ mod tests {
             instance in any::<bool>(),
         ) {
             let parameter_types = categories.into_iter().map(|category| match category {
-                ValueCategory::Category1 => FieldType::Base(PrimitiveType::Int),
-                ValueCategory::Category2 => FieldType::Base(PrimitiveType::Long),
+                ValueCategory::Category1 => FieldType::Primitive(PrimitiveType::Int),
+                ValueCategory::Category2 => FieldType::Primitive(PrimitiveType::Long),
             }).collect::<Vec<_>>();
             let descriptor = MethodDescriptor {
                 parameters_types: parameter_types.into_boxed_slice(),

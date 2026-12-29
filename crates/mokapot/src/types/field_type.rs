@@ -14,22 +14,23 @@
 //! ```rust
 //! use mokapot::types::Descriptor;
 //! use mokapot::types::field_type::{FieldType, PrimitiveType};
+//! use mokapot::types::reference_type::ReferenceType;
 //! use std::str::FromStr;
 //!
 //! // Parse a primitive type descriptor
 //! let int_type = FieldType::from_str("I").unwrap();
-//! assert!(matches!(int_type, FieldType::Base(PrimitiveType::Int)));
+//! assert!(matches!(int_type, FieldType::Primitive(PrimitiveType::Int)));
 //!
 //! // Parse an object type descriptor
 //! let string_type = FieldType::from_str("Ljava/lang/String;").unwrap();
-//! assert!(matches!(string_type, FieldType::Object(_)));
+//! assert!(matches!(string_type, FieldType::Reference(ReferenceType::Class(_))));
 //!
 //! // Parse an array type descriptor
 //! let int_array = FieldType::from_str("[I").unwrap();
-//! assert!(matches!(int_array, FieldType::Array(_)));
+//! assert!(matches!(int_array, FieldType::Reference(ReferenceType::Array(_))));
 //!
 //! // Create and format a multi-dimensional array type
-//! let matrix = FieldType::array_of(FieldType::Base(PrimitiveType::Double), 2);
+//! let matrix = FieldType::array_of(FieldType::Primitive(PrimitiveType::Double), 2).unwrap();
 //! assert_eq!(matrix.descriptor(), "[[D");
 //! assert_eq!(matrix.jls_name(), "double[][]");
 //! ```
@@ -37,7 +38,11 @@ use std::str::FromStr;
 
 use derive_more::{Display, From};
 
-use super::{Descriptor, method_descriptor::InvalidDescriptor};
+use super::{
+    Descriptor,
+    method_descriptor::InvalidDescriptor,
+    reference_type::{ArrayComponent, ArrayType, ReferenceType},
+};
 use crate::{
     intrinsics::see_jvm_spec,
     jvm::{JavaStr, JavaString},
@@ -199,35 +204,27 @@ impl ValueCategory {
 /// ```
 /// use std::str::FromStr;
 /// use mokapot::types::Descriptor;
-/// use mokapot::types::field_type::{FieldType, PrimitiveType};
+/// use mokapot::types::field_type::FieldType;
 ///
-/// // Create and work with different field types
-/// let int_type = FieldType::Base(PrimitiveType::Int);
-/// let string_type = FieldType::from_str("Ljava/lang/String;").unwrap();
-/// let int_array = int_type.into_array_type(); // Creates int[]
-/// let string_2d_array = FieldType::array_of(string_type, 2); // Creates String[][]
-///
-/// // Parse from JVM field descriptors
-/// let int_type = FieldType::Base(PrimitiveType::Int);
-/// assert_eq!(FieldType::from_str("I").unwrap(), int_type); // int
-/// assert_eq!(FieldType::from_str("[[Ljava/lang/String;").unwrap(), string_2d_array); // String[][]
-///
-/// // Convert to descriptors or JLS-style names
-/// assert_eq!(int_array.descriptor(), "[I");
-/// let string_type = FieldType::from_str("Ljava/lang/String;").unwrap();
-/// assert_eq!(string_type.jls_name(), "java.lang.String");
+/// let string = FieldType::from_str("Ljava/lang/String;").unwrap();
+/// let matrix = FieldType::array_of(string, 2).unwrap();
+/// assert_eq!(matrix.descriptor(), "[[Ljava/lang/String;");
+/// assert_eq!(matrix.jls_name(), "java.lang.String[][]");
 /// ```
 ///
 #[doc = see_jvm_spec!(4, 3, 2)]
 #[derive(Debug, PartialEq, Eq, Hash, Clone, Display, From)]
 pub enum FieldType {
     /// A primitive type.
-    Base(#[from] PrimitiveType),
-    /// A reference type (except arrays).
-    Object(#[from] ClassName),
-    /// An array of the given component type.
-    #[display("{_0}[]")]
-    Array(Box<FieldType>),
+    Primitive(PrimitiveType),
+    /// A class, interface, or array type.
+    Reference(ReferenceType),
+}
+
+impl From<ClassName> for FieldType {
+    fn from(class: ClassName) -> Self {
+        Self::Reference(ReferenceType::Class(class))
+    }
 }
 
 impl FieldType {
@@ -235,59 +232,68 @@ impl FieldType {
     #[must_use]
     pub fn jls_name(&self) -> JavaString {
         match self {
-            Self::Base(pt) => JavaString::from(pt.to_string()),
-            Self::Object(class_name) => class_name.jls_name(),
-            Self::Array(inner) => {
-                let mut name = inner.jls_name();
-                name.push_str("[]");
-                name
-            }
+            Self::Primitive(pt) => JavaString::from(pt.to_string()),
+            Self::Reference(reference) => reference.jls_name(),
         }
     }
 
     /// Parses a field type from the beginning of `input`, advancing it past the parsed type.
     pub(crate) fn parse_prefix(input: &mut &JavaStr) -> Result<Self, InvalidDescriptor> {
-        let (tag, mut rest) = input.split_first_ascii().ok_or(InvalidDescriptor)?;
-        let field_type = match tag {
-            b'[' => Self::parse_prefix(&mut rest)?.into_array_type(),
-            b'L' => {
-                let (class_name, after_semi) =
-                    rest.split_once_ascii(b';').ok_or(InvalidDescriptor)?;
-                let class_name = ClassName::try_from(class_name).map_err(|_| InvalidDescriptor)?;
-                rest = after_semi;
-                class_name.into()
-            }
-            _ => Self::Base(PrimitiveType::try_from(char::from(tag))?),
+        let (mut tag, mut rest) = input.split_first_ascii().ok_or(InvalidDescriptor)?;
+        let mut dimensions = 0_u8;
+        while tag == b'[' {
+            dimensions = dimensions.checked_add(1).ok_or(InvalidDescriptor)?;
+            (tag, rest) = rest.split_first_ascii().ok_or(InvalidDescriptor)?;
+        }
+        let element = if tag == b'L' {
+            let (name, after_semi) = rest.split_once_ascii(b';').ok_or(InvalidDescriptor)?;
+            rest = after_semi;
+            Self::from(ClassName::try_from(name).map_err(|_| InvalidDescriptor)?)
+        } else {
+            Self::Primitive(PrimitiveType::try_from(char::from(tag))?)
+        };
+        let field_type = if dimensions == 0 {
+            element
+        } else {
+            Self::array_of(element, dimensions)?
         };
         *input = rest;
         Ok(field_type)
     }
 
-    /// Creates an array type with the given type as its elements.
-    #[must_use]
-    pub fn into_array_type(self) -> Self {
-        Self::Array(Box::new(self))
-    }
-
-    /// Creates an array type with the given type as its elements.
+    /// Adds `dimensions` array dimensions to `element`.
     ///
-    /// ```
-    /// use mokapot::types::{Descriptor, field_type::{FieldType, PrimitiveType}};
-    ///
-    /// let array = FieldType::array_of(PrimitiveType::Int.into(), 2);
-    /// assert_eq!(array.descriptor(), "[[I");
-    /// assert_eq!(array.jls_name(), "int[][]");
-    /// ```
-    #[must_use]
-    pub fn array_of(inner: Self, dim: u8) -> Self {
-        (0..dim).fold(inner, |acc, _| acc.into_array_type())
+    /// # Errors
+    /// Returns [`InvalidDescriptor`] for zero additional dimensions or more than 255 in total.
+    pub fn array_of(element: Self, dimensions: u8) -> Result<Self, InvalidDescriptor> {
+        let dimensions = std::num::NonZeroU8::new(dimensions).ok_or(InvalidDescriptor)?;
+        let array = match element {
+            Self::Primitive(primitive) => ArrayType {
+                component: ArrayComponent::Primitive(primitive),
+                dimensions,
+            },
+            Self::Reference(ReferenceType::Class(class)) => ArrayType {
+                component: ArrayComponent::Class(class),
+                dimensions,
+            },
+            Self::Reference(ReferenceType::Array(mut array)) => {
+                array.dimensions = array
+                    .dimensions
+                    .checked_add(dimensions.get())
+                    .ok_or(InvalidDescriptor)?;
+                array
+            }
+        };
+        Ok(Self::Reference(ReferenceType::Array(array)))
     }
 
     /// Returns the category of the values of this type.
     #[must_use]
     pub const fn value_category(&self) -> ValueCategory {
         match self {
-            Self::Base(PrimitiveType::Long | PrimitiveType::Double) => ValueCategory::Category2,
+            Self::Primitive(PrimitiveType::Long | PrimitiveType::Double) => {
+                ValueCategory::Category2
+            }
             _ => ValueCategory::Category1,
         }
     }
@@ -304,16 +310,8 @@ impl Descriptor for FieldType {
 impl FieldType {
     pub(super) fn push_descriptor(&self, bytes: &mut Vec<u8>) {
         match self {
-            Self::Base(it) => bytes.push(it.descriptor() as u8),
-            Self::Object(class_name) => {
-                bytes.push(b'L');
-                bytes.extend_from_slice(class_name.as_java_str().as_bytes());
-                bytes.push(b';');
-            }
-            Self::Array(inner) => {
-                bytes.push(b'[');
-                inner.push_descriptor(bytes);
-            }
+            Self::Primitive(it) => bytes.push(it.descriptor() as u8),
+            Self::Reference(reference) => reference.push_descriptor(bytes),
         }
     }
 }
@@ -365,7 +363,7 @@ mod tests {
             assert_eq!(ty.new_array_type_tag(), tag);
             assert_eq!(PrimitiveType::try_from(descriptor), Ok(ty));
             assert_eq!(descriptor.to_string().parse::<PrimitiveType>(), Ok(ty));
-            let field_type = FieldType::Base(ty);
+            let field_type = FieldType::Primitive(ty);
             assert_eq!(descriptor.to_string().parse(), Ok(field_type.clone()));
             assert_eq!(field_type.value_category(), category);
         }
@@ -396,8 +394,8 @@ mod tests {
             let mut input = encoded.as_java_str();
             let parsed = FieldType::parse_prefix(&mut input).unwrap();
             assert_eq!(
-                parsed,
-                FieldType::array_of(PrimitiveType::Int.into(), depth)
+                parsed.descriptor(),
+                format!("{}I", "[".repeat(usize::from(depth))).as_str()
             );
             assert_eq!(input, "!");
         }
@@ -408,6 +406,21 @@ mod tests {
             assert_eq!(FieldType::parse_prefix(&mut input), Err(InvalidDescriptor));
             assert_eq!(input, encoded.as_java_str());
         }
+    }
+
+    #[test]
+    fn arrays_require_one_to_255_dimensions_in_total() {
+        let int = FieldType::Primitive(PrimitiveType::Int);
+        assert_eq!(FieldType::array_of(int.clone(), 0), Err(InvalidDescriptor));
+        let array = FieldType::array_of(int, 254).unwrap();
+        let max = FieldType::array_of(array, 1).unwrap();
+        assert_eq!(max.descriptor(), format!("{}I", "[".repeat(255)).as_str());
+        assert_eq!(FieldType::array_of(max, 1), Err(InvalidDescriptor));
+
+        let encoded = JavaString::from(format!("{}I", "[".repeat(256)));
+        let mut input = encoded.as_java_str();
+        assert_eq!(FieldType::parse_prefix(&mut input), Err(InvalidDescriptor));
+        assert_eq!(input, encoded.as_java_str());
     }
 
     #[test]
@@ -427,7 +440,7 @@ mod tests {
         let bytes = [b'L', b'p', b'/', 0xed, 0xa0, 0x80, b';'];
         let descriptor = JavaStr::from_cesu8(&bytes).unwrap();
         let field_type = FieldType::try_from(descriptor).unwrap();
-        let FieldType::Object(class_name) = &field_type else {
+        let FieldType::Reference(ReferenceType::Class(class_name)) = &field_type else {
             panic!("descriptor is an object type");
         };
         assert_eq!(

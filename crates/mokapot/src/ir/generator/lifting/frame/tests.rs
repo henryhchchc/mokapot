@@ -17,7 +17,7 @@ fn shape(locals: &[ValueCategory], stack: &[ValueCategory], value: ValueId) -> F
         parameters_types: locals
             .iter()
             .map(|category| {
-                FieldType::Base(match category {
+                FieldType::Primitive(match category {
                     ValueCategory::Category1 => PrimitiveType::Int,
                     ValueCategory::Category2 => PrimitiveType::Long,
                 })

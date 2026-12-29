@@ -15,7 +15,7 @@
 //! assert_eq!("Ljava/lang/String;".parse::<ReferenceType>().unwrap(), class);
 //! ```
 
-use std::str::FromStr;
+use std::{fmt, num::NonZeroU8, str::FromStr};
 
 use derive_more::{Display, From};
 
@@ -23,19 +23,50 @@ use crate::{
     intrinsics::see_jvm_spec,
     jvm::{JavaStr, JavaString},
     types::class_name::ClassName,
-    types::{Descriptor, field_type::FieldType, method_descriptor::InvalidDescriptor},
+    types::{
+        Descriptor,
+        field_type::{FieldType, PrimitiveType},
+        method_descriptor::InvalidDescriptor,
+    },
 };
+
+/// The non-array element at the innermost dimension of an array.
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Display, From)]
+pub enum ArrayComponent {
+    /// A primitive element.
+    Primitive(PrimitiveType),
+    /// A class or interface element.
+    Class(ClassName),
+}
+
+/// A JVM array with between 1 and 255 dimensions.
+#[doc = see_jvm_spec!(4, 3, 2)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct ArrayType {
+    /// The element after removing every array dimension.
+    pub component: ArrayComponent,
+    /// The total number of dimensions.
+    pub dimensions: NonZeroU8,
+}
+
+impl fmt::Display for ArrayType {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        self.component.fmt(f)?;
+        for _ in 0..self.dimensions.get() {
+            f.write_str("[]")?;
+        }
+        Ok(())
+    }
+}
 
 /// A class, interface, or array type.
 #[doc = see_jvm_spec!(4, 4, 1)]
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Display, From)]
 pub enum ReferenceType {
     /// A class or interface type (e.g., `java/lang/String`).
-    #[display("{_0}")]
-    Class(#[from] ClassName),
+    Class(ClassName),
     /// An array of the given component type.
-    #[display("{_0}")]
-    Array(Box<FieldType>),
+    Array(ArrayType),
 }
 
 impl ReferenceType {
@@ -44,9 +75,14 @@ impl ReferenceType {
     pub fn jls_name(&self) -> JavaString {
         match self {
             Self::Class(class_name) => class_name.jls_name(),
-            Self::Array(inner) => {
-                let mut name = inner.jls_name();
-                name.push_str("[]");
+            Self::Array(array) => {
+                let mut name = match &array.component {
+                    ArrayComponent::Primitive(primitive) => JavaString::from(primitive.to_string()),
+                    ArrayComponent::Class(class) => class.jls_name(),
+                };
+                for _ in 0..array.dimensions.get() {
+                    name.push_str("[]");
+                }
                 name
             }
         }
@@ -62,27 +98,26 @@ impl Descriptor for ReferenceType {
 }
 
 impl ReferenceType {
-    fn push_descriptor(&self, bytes: &mut Vec<u8>) {
-        match self {
-            Self::Class(class_name) => {
-                bytes.push(b'L');
-                bytes.extend_from_slice(class_name.as_java_str().as_bytes());
-                bytes.push(b';');
+    pub(super) fn push_descriptor(&self, bytes: &mut Vec<u8>) {
+        let class = match self {
+            Self::Class(class) => class,
+            Self::Array(array) => {
+                bytes.extend(std::iter::repeat_n(
+                    b'[',
+                    usize::from(array.dimensions.get()),
+                ));
+                match &array.component {
+                    ArrayComponent::Primitive(primitive) => {
+                        bytes.push(primitive.descriptor() as u8);
+                        return;
+                    }
+                    ArrayComponent::Class(class) => class,
+                }
             }
-            Self::Array(inner) => {
-                bytes.push(b'[');
-                inner.push_descriptor(bytes);
-            }
-        }
-    }
-}
-
-impl From<ReferenceType> for FieldType {
-    fn from(rt: ReferenceType) -> Self {
-        match rt {
-            ReferenceType::Class(class_name) => class_name.into(),
-            ReferenceType::Array(ft) => FieldType::Array(ft),
-        }
+        };
+        bytes.push(b'L');
+        bytes.extend_from_slice(class.as_java_str().as_bytes());
+        bytes.push(b';');
     }
 }
 
@@ -124,9 +159,8 @@ impl TryFrom<FieldType> for ReferenceType {
 
     fn try_from(ft: FieldType) -> Result<Self, Self::Error> {
         match ft {
-            FieldType::Object(class_name) => Ok(Self::Class(class_name)),
-            FieldType::Array(inner) => Ok(Self::Array(inner)),
-            base @ FieldType::Base(_) => Err(base),
+            FieldType::Reference(reference) => Ok(reference),
+            primitive @ FieldType::Primitive(_) => Err(primitive),
         }
     }
 }
@@ -147,6 +181,7 @@ mod tests {
         let array: ReferenceType = "[I".parse().unwrap();
         assert!(matches!(array, ReferenceType::Array(_)));
         assert_eq!(array.jls_name(), "int[]");
+        assert_eq!(array.to_string(), "int[]");
 
         // A single letter is a class name here, even if it is a primitive descriptor.
         let single_letter: ReferenceType = "I".parse().unwrap();

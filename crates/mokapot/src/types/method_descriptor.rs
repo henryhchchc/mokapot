@@ -43,8 +43,6 @@ use crate::{
 )]
 pub struct MethodDescriptor {
     /// The types of the method parameters in order of declaration.
-    /// For instance, for a method `foo(int x, String y)`, this would contain
-    /// `[FieldType::Int, FieldType::Object("java/lang/String")]`.
     pub parameters_types: Box<[FieldType]>,
     /// The return type of the method, which can be either a specific type or void.
     pub return_type: ReturnType,
@@ -168,7 +166,7 @@ impl TryFrom<&JavaStr> for MethodDescriptor {
     }
 }
 
-/// An error indicating that a method descriptor string is invalid according to the JVM specification.
+/// An invalid JVM descriptor.
 #[derive(Debug, PartialEq, Eq, thiserror::Error)]
 #[error("Invalid descriptor")]
 pub struct InvalidDescriptor;

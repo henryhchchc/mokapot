@@ -9,10 +9,7 @@ use crate::{
         code::{InstructionData, ProgramCounter, WideInstruction},
         errors::{ParseError, ParsingErrorContext},
     },
-    types::{
-        field_type::{FieldType, PrimitiveType},
-        reference_type::ReferenceType,
-    },
+    types::{field_type::PrimitiveType, reference_type::ReferenceType},
 };
 
 impl InstructionData {
@@ -379,20 +376,11 @@ impl InstructionData {
             Wide(raw_wide) => Self::Wide(raw_wide.into()),
             MultiANewArray(array_ty, dimensions) => {
                 let type_ref = constant_pool.reference_type_id(array_ty)?;
-                let invalid_dimensions = || {
-                    ParseError::malform(format_args!(
+                if !matches!(constant_pool.reference_type(type_ref), ReferenceType::Array(array) if dimensions <= array.dimensions)
+                {
+                    return Err(ParseError::malform(format_args!(
                         "Invalid multianewarray dimension count {dimensions} at instruction {pc}"
-                    ))
-                };
-                let ReferenceType::Array(element) = constant_pool.reference_type(type_ref) else {
-                    return Err(invalid_dimensions());
-                };
-                let mut element = element.as_ref();
-                for _ in 1..dimensions.get() {
-                    let FieldType::Array(inner) = element else {
-                        return Err(invalid_dimensions());
-                    };
-                    element = inner;
+                    )));
                 }
                 Self::MultiANewArray(type_ref, dimensions)
             }
