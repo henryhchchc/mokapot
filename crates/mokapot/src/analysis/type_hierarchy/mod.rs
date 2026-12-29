@@ -5,11 +5,36 @@ use std::collections::{HashMap, HashSet};
 #[cfg(feature = "petgraph")]
 use petgraph::visit::{Control, DfsEvent, Reversed, depth_first_search};
 
-use super::{ClassHierarchy, InterfaceImplHierarchy};
 use crate::{jvm::Class, types::class_name::ClassName};
 
 #[cfg(feature = "petgraph")]
 mod petgraph_impl;
+
+/// A class hierarchy based on super class relationships.
+#[derive(Debug, Clone)]
+pub struct ClassHierarchy {
+    #[cfg_attr(
+        not(feature = "petgraph"),
+        expect(dead_code, reason = "used by petgraph traversal")
+    )]
+    inheritance: HashMap<ClassName, HashSet<ClassName>>,
+    super_classes: HashMap<ClassName, ClassName>,
+}
+
+/// A class hierarchy based on interface implementations.
+#[derive(Debug, Clone)]
+pub struct InterfaceImplHierarchy {
+    #[cfg_attr(
+        not(feature = "petgraph"),
+        expect(dead_code, reason = "used by petgraph traversal")
+    )]
+    implementations: HashMap<ClassName, HashSet<ClassName>>,
+    #[cfg_attr(
+        not(feature = "petgraph"),
+        expect(dead_code, reason = "used by petgraph traversal")
+    )]
+    implementers: HashMap<ClassName, HashSet<ClassName>>,
+}
 
 impl ClassHierarchy {
     /// Creates a new [`ClassHierarchy`] from a list of classes.

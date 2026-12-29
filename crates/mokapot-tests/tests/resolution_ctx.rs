@@ -1,25 +1,63 @@
 //! Tests for resolving compiled Java fixtures.
 
-#![cfg(all(java_fixture_tests, feature = "petgraph"))]
-#![allow(missing_docs, clippy::ignore_without_reason)]
-
-use mokapot::types::class_name::ClassName;
+#![cfg(java_fixture_tests)]
+#![allow(missing_docs)]
 
 use mokapot::{
-    analysis::ResolutionContext,
-    jvm::class_loader::class_paths::{DirectoryClassPath, NopClassPath},
+    analysis::{ClassOrigin, ResolutionContext},
+    jvm::class_loader::class_paths::DirectoryClassPath,
 };
 
 mod support;
 
 #[test]
+fn resolve_internal_names_without_requiring_dependencies() {
+    let classes = DirectoryClassPath::new(support::classes_dir());
+    let context = ResolutionContext::builder()
+        .application_path(classes)
+        .build()
+        .unwrap();
+    let name = "org/mokapot/test/Anno$Middle$Inner".parse().unwrap();
+    let class = context.resolve_class(&name).unwrap();
+    assert_eq!(class.name(), &name);
+    assert_eq!(context.origin(&name), Some(ClassOrigin::Application));
+    assert!(
+        context
+            .resolve_class(class.super_class().unwrap())
+            .is_none()
+    );
+}
+
+#[cfg(feature = "jar")]
+#[test]
+fn first_path_determines_classification() {
+    use mokapot::jvm::class_loader::class_paths::JarClassPath;
+
+    let libraries = [JarClassPath::new(support::jar_path())];
+    let applications = [DirectoryClassPath::new(support::classes_dir())];
+    let context = ResolutionContext::builder()
+        .library_paths(&libraries)
+        .application_paths(&applications)
+        .build()
+        .unwrap();
+    let name = "org/mokapot/test/MyClass".parse().unwrap();
+    assert_eq!(context.origin(&name), Some(ClassOrigin::Library));
+    assert_eq!(context.application_classes().count(), 0);
+    assert_eq!(context.library_classes().count(), context.classes().len());
+}
+
+#[cfg(feature = "petgraph")]
+#[test]
 fn interfaces_impl() {
-    let app_cp = DirectoryClassPath::new(support::classes_dir());
-    let ctx = ResolutionContext::new([app_cp], NopClassPath::EMPTY).unwrap();
-    let my_class: ClassName = "org/mokapot/test/MyClass".parse().unwrap();
-    let implements = ctx
-        .interface_implementations
-        .implemented_interfaces(&my_class);
-    let closeable: ClassName = "java/io/Closeable".parse().unwrap();
-    assert!(implements.iter().any(|it| it == &closeable));
+    use mokapot::analysis::InterfaceImplHierarchy;
+
+    let classes = DirectoryClassPath::new(support::classes_dir());
+    let context = ResolutionContext::builder()
+        .application_path(classes)
+        .build()
+        .unwrap();
+    let hierarchy = InterfaceImplHierarchy::from_classes(context.classes());
+    let my_class = "org/mokapot/test/MyClass".parse().unwrap();
+    let implements = hierarchy.implemented_interfaces(&my_class);
+    assert!(implements.contains(&"java/io/Closeable".parse().unwrap()));
 }

@@ -60,25 +60,12 @@ impl ClassPath for MockClassPath<'_> {
 }
 
 #[test]
-fn caching_class_loader_load_once() {
+fn loader_rejects_mismatched_declared_name() {
     let counter = AtomicUsize::new(0);
-    let loader = CachingClassLoader::from(ClassLoader::new([MockClassPath { counter: &counter }]));
-    let name: ClassName = "java/lang/Object".parse().unwrap();
-    std::thread::scope(|scope| {
-        let handles: Vec<_> = (0..4)
-            .map(|_| {
-                let loader = &loader;
-                let name = &name;
-                scope.spawn(move || {
-                    for _ in 0..25 {
-                        assert_eq!(loader.load_class(name).unwrap().name(), name);
-                    }
-                })
-            })
-            .collect();
-        for handle in handles {
-            handle.join().unwrap();
-        }
-    });
-    assert_eq!(1, counter.load(Ordering::Relaxed));
+    let loader = ClassLoader::new([MockClassPath { counter: &counter }]);
+    let name = "example/Other".parse().unwrap();
+    assert!(matches!(
+        loader.load_class(&name),
+        Err(Error::WrongName { expected, actual }) if expected == name && actual == "java/lang/Object"
+    ));
 }

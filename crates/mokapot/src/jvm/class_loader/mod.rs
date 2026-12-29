@@ -3,7 +3,7 @@
 use std::{collections::HashSet, ops::Deref};
 
 use super::Class;
-use crate::{intrinsics::Cache, types::class_name::ClassName};
+use crate::types::class_name::ClassName;
 
 /// A class loader that can load classes from a list of class paths.
 #[derive(Debug)]
@@ -17,6 +17,14 @@ pub enum Error {
     /// The class could not be found.
     #[error("Class not found: {0}")]
     NotFound(ClassName),
+    /// The class file declares a different name from the requested one.
+    #[error("expected class {expected}, found {actual}")]
+    WrongName {
+        /// The name requested from the class path.
+        expected: ClassName,
+        /// The name declared in the class file.
+        actual: ClassName,
+    },
     /// Error occurred while parsing the class bytes.
     #[error("Error parsing class bytes: {0}")]
     Malformed(#[from] super::errors::ParseError),
@@ -38,7 +46,7 @@ pub trait ClassPath {
 }
 
 /// A class path that can enumerate its class names.
-pub trait ClassNames {
+pub trait ClassNames: ClassPath {
     /// Lists all classes.
     ///
     /// # Errors
@@ -56,20 +64,33 @@ where
     }
 }
 
-impl<P> ClassLoader<P> {
+impl<T: Deref<Target: ClassNames>> ClassNames for T {
+    fn class_names(&self) -> Result<HashSet<ClassName>, Error> {
+        self.deref().class_names()
+    }
+}
+
+impl<P: ClassPath> ClassLoader<P> {
+    pub(crate) fn load_from(path: &P, name: &ClassName) -> Result<Class, Error> {
+        let class = Class::from_bytes(&path.read_class(name)?)?;
+        if class.name() != name {
+            return Err(Error::WrongName {
+                expected: name.clone(),
+                actual: class.name().clone(),
+            });
+        }
+        Ok(class)
+    }
+
     /// Loads a class from the first class path that contains it.
     ///
     /// # Errors
     /// See [`Error`].
-    pub fn load_class(&self, class_name: &ClassName) -> Result<Class, Error>
-    where
-        P: ClassPath,
-    {
-        for class_path in &self.class_path {
-            match class_path.read_class(class_name) {
-                Ok(bytes) => return Ok(Class::from_bytes(&bytes)?),
+    pub fn load_class(&self, class_name: &ClassName) -> Result<Class, Error> {
+        for path in &self.class_path {
+            match Self::load_from(path, class_name) {
                 Err(Error::NotFound(_)) => {}
-                Err(err) => return Err(err),
+                result => return result,
             }
         }
         Err(Error::NotFound(class_name.clone()))
@@ -84,41 +105,6 @@ impl<P> ClassLoader<P> {
 }
 
 pub mod class_paths;
-
-/// A class loader that caches loaded classes.
-#[derive(Debug)]
-#[allow(
-    clippy::module_name_repetitions,
-    reason = "The type disambiguates the loading strategy from `ClassLoader`."
-)]
-pub struct CachingClassLoader<P> {
-    class_loader: ClassLoader<P>,
-    cache: Cache<ClassName, Class>,
-}
-
-impl<P> CachingClassLoader<P> {
-    /// Loads a class from the class loader's cache, or loads it from the class loader if it is
-    /// not.
-    ///
-    /// # Errors
-    /// See [`Error`].
-    pub fn load_class(&self, class_name: &ClassName) -> Result<&Class, Error>
-    where
-        P: ClassPath,
-    {
-        self.cache
-            .get_or_try_put(class_name, |it| self.class_loader.load_class(it))
-    }
-}
-
-impl<P> From<ClassLoader<P>> for CachingClassLoader<P> {
-    fn from(class_loader: ClassLoader<P>) -> Self {
-        Self {
-            class_loader,
-            cache: Cache::new(),
-        }
-    }
-}
 
 #[cfg(test)]
 mod tests;

@@ -9,6 +9,7 @@ use std::{
 use std::{
     fs::File,
     io::{BufReader, Read},
+    sync::Mutex,
 };
 
 #[cfg(feature = "jar")]
@@ -16,27 +17,6 @@ use zip::{ZipArchive, result::ZipError};
 
 use super::{ClassNames, ClassPath, Error};
 use crate::types::class_name::ClassName;
-
-/// A placeholder for an empty collection of class paths. See [`NopClassPath::EMPTY`].
-#[derive(Debug)]
-pub struct NopClassPath;
-
-impl NopClassPath {
-    /// An empty class path.
-    pub const EMPTY: [NopClassPath; 0] = [];
-}
-
-impl ClassPath for NopClassPath {
-    fn read_class(&self, class_name: &ClassName) -> Result<Vec<u8>, Error> {
-        Err(Error::NotFound(class_name.clone()))
-    }
-}
-
-impl ClassNames for NopClassPath {
-    fn class_names(&self) -> Result<HashSet<ClassName>, Error> {
-        Ok(HashSet::new())
-    }
-}
 
 /// A class path that searches for classes in a directory.
 #[derive(Debug)]
@@ -83,7 +63,9 @@ impl ClassNames for DirectoryClassPath {
             let name = relative.to_str().ok_or_else(|| {
                 io::Error::new(ErrorKind::InvalidData, "class path is not valid UTF-8")
             })?;
-            if let Ok(name) = name.parse() {
+            #[cfg(windows)]
+            let name = &name.replace('\\', "/");
+            if let Some(name) = class_name(name) {
                 names.insert(name);
             }
         }
@@ -91,11 +73,26 @@ impl ClassNames for DirectoryClassPath {
     }
 }
 
-/// A class path that searches for classes in a JAR file.
+// A multi-release JAR can provide several versions of the same class.
+// We expose only base entries, also when the archive has been extracted.
+fn class_name(name: &str) -> Option<ClassName> {
+    if name.starts_with("META-INF/versions/") {
+        return None;
+    }
+    name.parse().ok()
+}
+
+#[cfg(feature = "jar")]
+type Archive = ZipArchive<BufReader<File>>;
+
+/// A class path that searches the base entries of a JAR file.
+///
+/// The first successful open retains the archive for the lifetime of this path.
 #[derive(Debug)]
 #[cfg(feature = "jar")]
 pub struct JarClassPath {
     jar_file: PathBuf,
+    archive: Mutex<Option<Archive>>,
 }
 
 #[cfg(feature = "jar")]
@@ -104,15 +101,29 @@ impl JarClassPath {
     pub fn new(jar_file: impl Into<PathBuf>) -> Self {
         Self {
             jar_file: jar_file.into(),
+            archive: Mutex::new(None),
         }
     }
 
-    fn open(&self) -> Result<ZipArchive<BufReader<File>>, Error> {
-        let reader = BufReader::new(File::open(&self.jar_file)?);
-        ZipArchive::new(reader).map_err(|error| match error {
-            ZipError::Io(error) => Error::Io(error),
-            error => Error::Other(Box::new(error)),
-        })
+    fn with_archive<T>(
+        &self,
+        read: impl FnOnce(&mut Archive) -> Result<T, Error>,
+    ) -> Result<T, Error> {
+        let mut archive = self
+            .archive
+            .lock()
+            .map_err(|_| io::Error::other("JAR lock poisoned"))?;
+        let archive = if let Some(archive) = &mut *archive {
+            archive
+        } else {
+            let reader = BufReader::new(File::open(&self.jar_file)?);
+            let opened = ZipArchive::new(reader).map_err(|error| match error {
+                ZipError::Io(error) => Error::Io(error),
+                error => Error::Other(Box::new(error)),
+            })?;
+            archive.insert(opened)
+        };
+        read(archive)
     }
 }
 
@@ -123,41 +134,46 @@ impl ClassPath for JarClassPath {
             .as_java_str()
             .to_str()
             .map_err(|error| io::Error::new(ErrorKind::InvalidInput, error))?;
-        let mut jar_archive = self.open()?;
-        let mut class_file =
-            jar_archive
-                .by_name(&format!("{name}.class"))
-                .map_err(|e| match e {
-                    ZipError::FileNotFound => Error::NotFound(class_name.clone()),
-                    ZipError::Io(io_err) => Error::Io(io_err),
-                    e => Error::Other(Box::new(e)),
-                })?;
-        let mut bytes = Vec::new();
-        class_file.read_to_end(&mut bytes)?;
-        Ok(bytes)
+        self.with_archive(|archive| {
+            let mut class_file =
+                archive
+                    .by_name(&format!("{name}.class"))
+                    .map_err(|e| match e {
+                        ZipError::FileNotFound => Error::NotFound(class_name.clone()),
+                        ZipError::Io(io_err) => Error::Io(io_err),
+                        e => Error::Other(Box::new(e)),
+                    })?;
+            let mut bytes = Vec::new();
+            class_file.read_to_end(&mut bytes)?;
+            Ok(bytes)
+        })
     }
 }
 
 #[cfg(feature = "jar")]
 impl ClassNames for JarClassPath {
     fn class_names(&self) -> Result<HashSet<ClassName>, Error> {
-        let jar_archive = self.open()?;
-        let mut names = HashSet::new();
-        for name in jar_archive.file_names() {
-            let name = name.map_err(|error| Error::Other(Box::new(error)))?;
-            if let Some(name) = name.strip_suffix(".class")
-                && let Ok(name) = name.parse()
-            {
-                names.insert(name);
+        self.with_archive(|archive| {
+            let mut names = HashSet::new();
+            for name in archive.file_names() {
+                let name = name.map_err(|error| Error::Other(Box::new(error)))?;
+                if let Some(name) = name.strip_suffix(".class").and_then(class_name) {
+                    names.insert(name);
+                }
             }
-        }
-        Ok(names)
+            Ok(names)
+        })
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn versioned_entries_are_not_separate_classes() {
+        assert!(class_name("META-INF/versions/17/example/Foo").is_none());
+    }
 
     #[test]
     fn directory_class_path_reports_absent_class() {
