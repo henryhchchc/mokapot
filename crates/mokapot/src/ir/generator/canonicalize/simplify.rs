@@ -12,28 +12,18 @@ pub(super) struct ParameterSolver {
 
 impl ParameterSolver {
     pub(super) fn new(inputs: InputsByParameter) -> Self {
-        let mut dependents: HashMap<ValueId, HashSet<ValueId>> = HashMap::new();
-        for (&parameter, arguments) in &inputs {
-            for &argument in arguments {
-                if argument != parameter && inputs.contains_key(&argument) {
-                    dependents.entry(argument).or_default().insert(parameter);
-                }
-            }
-        }
-        let mut worklist = QueuedMap::default();
-        for &parameter in inputs.keys() {
-            worklist.insert_or_merge(parameter, (), |(), ()| false);
-        }
         Self {
+            substitutions: Substitutions::with_capacity(inputs.len()),
             inputs,
-            substitutions: HashMap::new(),
-            dependents,
-            worklist,
+            dependents: HashMap::new(),
+            worklist: QueuedMap::default(),
         }
     }
 
     /// Finds the final replacements for trivial block parameters.
     pub(super) fn solve(mut self) -> Substitutions {
+        self.forward_single_inputs();
+        self.build_worklist();
         self.eliminate_acyclic();
         self.eliminate_components();
 
@@ -43,6 +33,34 @@ impl ParameterSolver {
             self.substitutions.insert(value, replacement);
         }
         self.substitutions
+    }
+
+    /// Remove single-input parameters so forwarding chains never enter the worklist.
+    fn forward_single_inputs(&mut self) {
+        self.inputs.retain(|&parameter, arguments| {
+            let &[argument] = arguments.as_slice() else {
+                return true;
+            };
+            let replacement = canonical(argument, &mut self.substitutions);
+            assert_ne!(replacement, parameter, "closed parameter cycle");
+            self.substitutions.insert(parameter, replacement);
+            false
+        });
+    }
+
+    fn build_worklist(&mut self) {
+        for (&parameter, arguments) in &self.inputs {
+            self.worklist.insert_or_merge(parameter, (), |(), ()| false);
+            for &argument in arguments {
+                let dependency = canonical(argument, &mut self.substitutions);
+                if dependency != parameter && self.inputs.contains_key(&dependency) {
+                    self.dependents
+                        .entry(dependency)
+                        .or_default()
+                        .insert(parameter);
+                }
+            }
+        }
     }
 
     fn eliminate_acyclic(&mut self) {
@@ -69,7 +87,7 @@ impl ParameterSolver {
         // Every member of a surviving cycle has an input from another member.
         // It either has another internal input or keeps an external one, so
         // there is no need to revisit it individually.
-        for component in strongly_connected_components(&self.inputs, &mut self.substitutions) {
+        for component in self.strongly_connected_components() {
             let mut external = component
                 .iter()
                 .flat_map(|value| &self.inputs[value])
@@ -106,6 +124,24 @@ impl ParameterSolver {
             users.extend(affected);
         }
     }
+
+    fn strongly_connected_components(&mut self) -> Vec<HashSet<ValueId>> {
+        let adjacency = self
+            .inputs
+            .iter()
+            .map(|(&value, arguments)| {
+                let dependencies = arguments
+                    .iter()
+                    .map(|&argument| canonical(argument, &mut self.substitutions))
+                    .filter(|&dependency| {
+                        dependency != value && self.inputs.contains_key(&dependency)
+                    })
+                    .collect();
+                (value, dependencies)
+            })
+            .collect();
+        Tarjan::new(adjacency).scc()
+    }
 }
 
 fn canonical(value: ValueId, substitutions: &mut Substitutions) -> ValueId {
@@ -119,24 +155,6 @@ fn canonical(value: ValueId, substitutions: &mut Substitutions) -> ValueId {
         current = grandparent;
     }
     current
-}
-
-fn strongly_connected_components(
-    inputs: &InputsByParameter,
-    substitutions: &mut Substitutions,
-) -> Vec<HashSet<ValueId>> {
-    let adjacency = inputs
-        .iter()
-        .map(|(&value, arguments)| {
-            let dependencies = arguments
-                .iter()
-                .map(|&argument| canonical(argument, substitutions))
-                .filter(|&dependency| dependency != value && inputs.contains_key(&dependency))
-                .collect();
-            (value, dependencies)
-        })
-        .collect();
-    Tarjan::new(adjacency).scc()
 }
 
 #[cfg(test)]
@@ -163,7 +181,7 @@ mod tests {
     fn revisits_indirect_dependents_after_a_substitution() {
         let [source, first, second, dependent] = ids(0);
         let inputs = HashMap::from([
-            (first, vec![source]),
+            (first, vec![source, source]),
             (second, vec![first]),
             (dependent, vec![second, source]),
         ]);
