@@ -577,14 +577,12 @@ checksum = "cf8baf1c55e62ffcace7a9f06f4bd9cd3f0c4beb022d3b367256b91b87513d98"
 name = "mokapot"
 version = "0.28.0"
 dependencies = [
- "anyhow",
  "bitflags",
  "clap",
  "codspeed-divan-compat",
  "derive_more",
  "divan",
  "document-features",
- "glob",
  "itertools 0.16.0",
  "petgraph",
  "proptest",
@@ -595,6 +593,16 @@ dependencies = [
  "walkdir",
  "zerocopy",
  "zip",
+]
+
+[[package]]
+name = "mokapot-tests"
+version = "0.0.0"
+dependencies = [
+ "anyhow",
+ "glob",
+ "mokapot",
+ "walkdir",
 ]
 
 [[package]]

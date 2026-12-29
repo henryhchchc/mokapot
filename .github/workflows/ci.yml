@@ -146,7 +146,6 @@ jobs:
       - name: Test all feature combinations
         env:
           RUSTFLAGS: -D unused -D unfulfilled_lint_expectations
-          MOKAPOT_SKIP_JAVA_TESTS: 1
         run: |
           cargo hack check --feature-powerset --no-dev-deps
 
@@ -185,8 +184,6 @@ jobs:
         with:
           manifest-path: Cargo.toml
       - name: Test
-        env:
-          MOKAPOT_SKIP_JAVA_TESTS: 1
         run: |
           cargo llvm-cov clean --workspace
           cargo llvm-cov nextest --all-features --lib --no-report
@@ -232,8 +229,6 @@ jobs:
         with:
           manifest-path: Cargo.toml
       - name: Test
-        env:
-          MOKAPOT_SKIP_JAVA_TESTS: 1
         run: |
           cargo llvm-cov clean --workspace
           cargo llvm-cov --all-features --doc --no-report
@@ -398,7 +393,6 @@ jobs:
       - name: Test with Miri
         env:
           MIRIFLAGS: -Zmiri-env-set=PROPTEST_CASES=4 -Zmiri-env-set=PROPTEST_DISABLE_FAILURE_PERSISTENCE=1
-          MOKAPOT_SKIP_JAVA_TESTS: 1
         run: cargo +nightly miri nextest run -p mokapot --all-features --lib --no-tests=fail
 
   codecov:

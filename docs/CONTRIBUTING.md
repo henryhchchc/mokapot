@@ -28,7 +28,11 @@ cargo test --all-features
 ```
 
 Format Markdown with `rumdl fmt`.
-Unit tests live beside their source; integration tests and Java fixtures live in `crates/mokapot/tests` and `crates/mokapot/test_data`.
+Unit tests live beside their source and Rust-only integration tests live in `crates/mokapot/tests`.
+The test-only package `crates/mokapot-tests` holds Java integration tests in `tests` and their sources in `test_data`.
+Its build script compiles the fixtures and generates JDK smoke test shards.
+Ordinary library builds and benchmarks never invoke `javac` or `jar`.
+Run `cargo test -p mokapot` for Rust-only tests or `cargo test -p mokapot-tests` for Java integration tests.
 To skip compiling and running Java fixtures:
 
 ```sh
@@ -54,7 +58,7 @@ MOKAPOT_SKIP_JAVA_TESTS=1 cargo nextest run --cargo-profile=jdk-smoke --all-feat
 Run parsing benchmarks:
 
 ```sh
-MOKAPOT_SKIP_JAVA_TESTS=1 cargo bench -p mokapot --bench jdk-parsing --all-features
+cargo bench -p mokapot --bench jdk-parsing --all-features
 ```
 
 The `raw_class` case leaves attribute payloads unresolved; `whole_class` also decodes attributes and instructions and resolves the public model.
@@ -73,8 +77,8 @@ Listing benchmarks does not load the corpus.
 Run IR generation and path-condition benchmarks:
 
 ```sh
-MOKAPOT_SKIP_JAVA_TESTS=1 cargo bench -p mokapot --bench jdk-ir
-MOKAPOT_SKIP_JAVA_TESTS=1 cargo bench -p mokapot --bench jdk-path-conditions
+cargo bench -p mokapot --bench jdk-ir
+cargo bench -p mokapot --bench jdk-path-conditions
 ```
 
 Both reuse the parsing benchmark's corpus selection, sharding, and fingerprint.
@@ -103,7 +107,7 @@ The `CodSpeed` workflow runs them on every push to `main` and on pull requests i
 To reproduce a CodSpeed run locally (requires `cargo-codspeed` and the `codspeed` CLI):
 
 ```sh
-export MOKAPOT_SKIP_JAVA_TESTS=1 JDK_BENCH_SHARD_COUNT=64
+export JDK_BENCH_SHARD_COUNT=64
 cargo codspeed build -m simulation -p mokapot --features bench-internals
 codspeed run -m simulation -- cargo codspeed run -p mokapot
 ```

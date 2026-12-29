@@ -10,7 +10,7 @@ use mokapot::{
     analysis::path_condition::PathCondition, ir::MokaIRMethod, jvm::Class, types::Descriptor,
 };
 
-#[path = "../benches/support/predicates.rs"]
+#[path = "../../mokapot/benches/support/predicates.rs"]
 mod predicates;
 use predicates::{DEFAULT_PREDICATE_LIMIT, reachable_predicate_count};
 

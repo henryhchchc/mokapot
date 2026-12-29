@@ -1,4 +1,4 @@
-//! Build script for the mokapot crate.
+//! Prepare Java fixtures and JDK smoke tests for the integration test package.
 
 use std::{
     env,
@@ -19,6 +19,7 @@ static OUT_DIR: LazyLock<PathBuf> =
 fn main() -> anyhow::Result<()> {
     println!("cargo::rustc-check-cfg=cfg(java_fixture_tests)");
     println!("cargo::rerun-if-env-changed={SKIP_JAVA_TESTS}");
+    println!("cargo::rerun-if-env-changed=CI");
     println!("cargo::rerun-if-changed=test_data");
 
     generate_jdk_classes_shards()?;
@@ -60,13 +61,7 @@ fn build_java_fixtures() -> anyhow::Result<()> {
         fs::remove_dir_all(&output).context("cleaning previous Java fixtures")?;
     }
     fs::create_dir(&output).context("creating Java fixture output directory")?;
-    if let Err(error) = compile_java_test_data(&output) {
-        // Keep library builds usable without a JDK, but fail fixture tests with the cause.
-        fs::write(output.join("fixture_error.txt"), format!("{error:#}"))
-            .context("recording Java fixture build error")?;
-        println!("cargo::warning={error}");
-    }
-    Ok(())
+    compile_java_test_data(&output)
 }
 
 fn compile_java_test_data(output: &Path) -> anyhow::Result<()> {

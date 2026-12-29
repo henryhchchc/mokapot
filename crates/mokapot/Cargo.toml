@@ -50,10 +50,6 @@ clap = { workspace = true, features = ["derive"] }
 proptest = { workspace = true }
 proptest-derive = { workspace = true }
 
-[build-dependencies]
-anyhow.workspace = true
-glob = { workspace = true }
-
 [target."cfg(codspeed)".dev-dependencies]
 divan = { package = "codspeed-divan-compat", version = "5.0" }
 

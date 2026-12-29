@@ -76,13 +76,10 @@ jobs:
           restore-keys: |
             ${{ runner.os }}-${{ runner.arch }}-cargo-target-v3-${{ github.job }}-${{ steps.rust-toolchain.outputs.cachekey }}-
       - name: Build benchmarks
-        env:
-          MOKAPOT_SKIP_JAVA_TESTS: 1
         run: cargo codspeed build -m simulation -p mokapot --features bench-internals
       - name: Run benchmarks
         uses: CodSpeedHQ/action@v5
         env:
-          MOKAPOT_SKIP_JAVA_TESTS: 1
           JDK_CLASSES: ${{ github.workspace }}/jdk_classes
           # Benchmark a fixed 1/64 slice of the JDK so simulation runs stay fast.
           JDK_BENCH_SHARD_COUNT: 64

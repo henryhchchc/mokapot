@@ -1,0 +1,21 @@
+lints.workspace = true
+
+[package]
+name = "mokapot-tests"
+version = "0.0.0"
+edition.workspace = true
+publish = false
+
+# Only integration test targets so ordinary workspace builds skip the build script.
+[dependencies]
+mokapot = { path = "../mokapot", default-features = false }
+walkdir.workspace = true
+
+[build-dependencies]
+anyhow.workspace = true
+glob.workspace = true
+
+[features]
+default = ["jar", "petgraph"]
+jar = ["mokapot/jar"]
+petgraph = ["mokapot/petgraph"]

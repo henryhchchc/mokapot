@@ -4,8 +4,9 @@
 
 This repository is a Cargo workspace with the main crate in `crates/mokapot`.
 Core library code lives under `crates/mokapot/src`, organized by domain: `jvm/` for class-file parsing and models, `ir/` for Moka IR and analysis backends, `analysis/` for higher-level analyses, and `types/` for descriptors and names.
-Integration tests live in `crates/mokapot/tests`, while unit tests sit alongside source files in test modules or `tests.rs` files.
-Java fixtures used by Rust tests are stored in `crates/mokapot/test_data`.
+Java fixture and JDK integration tests live in the test-only package `crates/mokapot-tests`.
+Unit tests sit alongside source files in test modules or `tests.rs` files.
+Java fixtures used by Rust tests are stored in `crates/mokapot-tests/test_data`.
 The JDK benchmarks live in `crates/mokapot/benches`.
 
 ## Build, Test, and Development Commands
@@ -41,12 +42,12 @@ Keep focused unit tests for malformed inputs, algorithm edge cases, and unsafe c
 Keep tests crisp; remove redundant tests and test-only machinery they no longer need.
 Opt tests into Miri only when they exercise unsafe code we write.
 
-Add unit tests near the code they cover and integration tests in `crates/mokapot/tests/<feature>.rs`.
+Add Java integration tests in `crates/mokapot-tests/tests/<feature>.rs` and Rust-only integration tests in `crates/mokapot/tests/<feature>.rs`.
 Use the shared test prelude (`crate::ir::test::prelude::*`) and its fixtures where applicable; add reusable test utilities there.
 Bind arguments to local variables when this makes calls and assertions shorter.
 Assert error kinds, variants, and structured context rather than message text; avoid `should_panic(expected = ...)`.
 Java fixture tests require `javac` and `jar` on `PATH`; use the JDK version in `.github/workflows/ci.yml` (currently 27).
-`build.rs` recompiles files from `crates/mokapot/test_data`.
+`crates/mokapot-tests/build.rs` recompiles files from `crates/mokapot-tests/test_data`.
 JDK-wide ignored tests require extracted JDK classes:
 
 - `export JDK_CLASSES=/path/to/jdk_classes`

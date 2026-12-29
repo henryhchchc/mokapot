@@ -6,13 +6,7 @@
 use std::{fs, path::PathBuf};
 
 fn output_dir() -> PathBuf {
-    let output = PathBuf::from(env!("OUT_DIR")).join("mokapot");
-    let error = output.join("fixture_error.txt");
-    if error.exists() {
-        let message = fs::read_to_string(error).expect("cannot read Java fixture build error");
-        panic!("Java test fixtures are unavailable: {message}");
-    }
-    output
+    PathBuf::from(env!("OUT_DIR")).join("mokapot")
 }
 
 pub fn classes_dir() -> PathBuf {
