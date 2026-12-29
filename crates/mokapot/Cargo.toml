@@ -37,7 +37,6 @@ bitflags = { workspace = true }
 derive_more = { workspace = true, features = ["as_ref", "debug", "deref", "display", "from", "into"] }
 document-features = { workspace = true }
 itertools = { workspace = true }
-petgraph = { workspace = true, optional = true }
 simd_cesu8 = { workspace = true }
 smallvec = { workspace = true, features = ["union"] }
 thiserror = { workspace = true }
@@ -57,10 +56,8 @@ divan = { package = "codspeed-divan-compat", version = "5.0" }
 divan = "0.1"
 
 [features]
-default = ["jar", "petgraph"]
+default = ["jar"]
 # Private parser adapters for the parsing benchmark target.
 bench-internals = []
 ## Enables loading classes from `.jar` files
 jar = ["dep:zip"]
-## Enables graph analyses backed by `petgraph`.
-petgraph = ["dep:petgraph"]

@@ -16,6 +16,5 @@ anyhow.workspace = true
 glob.workspace = true
 
 [features]
-default = ["jar", "petgraph"]
+default = ["jar"]
 jar = ["mokapot/jar"]
-petgraph = ["mokapot/petgraph"]
