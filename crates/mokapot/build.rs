@@ -56,12 +56,14 @@ fn build_java_fixtures() -> anyhow::Result<()> {
     println!("cargo::rustc-cfg=java_fixture_tests");
 
     let output = OUT_DIR.join("mokapot");
-    fs::create_dir_all(&output).context("creating Java fixture output directory")?;
-    let error_path = output.join("fixture_error.txt");
-    if error_path.exists() {
-        fs::remove_file(&error_path).context("removing previous Java fixture error")?;
+    if output.try_exists()? {
+        fs::remove_dir_all(&output).context("cleaning previous Java fixtures")?;
     }
+    fs::create_dir(&output).context("creating Java fixture output directory")?;
     if let Err(error) = compile_java_test_data(&output) {
+        // Keep library builds usable without a JDK, but fail fixture tests with the cause.
+        fs::write(output.join("fixture_error.txt"), format!("{error:#}"))
+            .context("recording Java fixture build error")?;
         println!("cargo::warning={error}");
     }
     Ok(())
@@ -79,10 +81,7 @@ fn compile_java_test_data(output: &Path) -> anyhow::Result<()> {
     ensure!(!sources.is_empty(), "No Java fixture sources found");
 
     let classes = output.join("java_classes");
-    if classes.exists() {
-        fs::remove_dir_all(&classes).context("Cleaning up classes")?;
-    }
-    fs::create_dir_all(&classes).context("Creating classes directory")?;
+    fs::create_dir(&classes).context("Creating classes directory")?;
 
     let javac = Command::new("javac")
         .current_dir(&source_dir)
