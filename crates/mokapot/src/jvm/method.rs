@@ -5,7 +5,7 @@ use std::{fmt, iter::FusedIterator};
 use bitflags::bitflags;
 
 use super::{
-    Annotations, Class, JavaStr, JavaString, annotation,
+    Annotations, Class, JavaStr, annotation,
     annotation::{
         AnnotationData, AnnotationsData, ElementValueData, ParameterAnnotations,
         TypeAnnotationData, TypeAnnotations,
@@ -18,9 +18,6 @@ use super::{
 };
 use crate::intrinsics::see_jvm_spec;
 use crate::types::{class_name::ClassName, method_descriptor::MethodDescriptor};
-
-/// A generic type signature for a method.
-pub type Signature = JavaString;
 
 /// A method declared by a JVM class.
 #[doc = see_jvm_spec!(4, 6)]

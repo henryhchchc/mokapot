@@ -81,13 +81,6 @@ impl<P> ClassLoader<P> {
         let class_path = class_path.into_iter().collect();
         Self { class_path }
     }
-
-    /// Convert this class loader into a [`CachingClassLoader`].
-    #[must_use]
-    #[deprecated(since = "0.12.0", note = "Use `CachingClassLoader::from` instead")]
-    pub fn into_cached(self) -> CachingClassLoader<P> {
-        CachingClassLoader::from(self)
-    }
 }
 
 pub mod class_paths;

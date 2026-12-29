@@ -21,9 +21,6 @@ use crate::{
     types::{field_type::FieldType, method_descriptor::MethodDescriptor},
 };
 
-/// A generic type signature for a class.
-pub type Signature = super::JavaString;
-
 /// A JVM class.
 #[doc = see_jvm_spec!(4, 1)]
 #[derive(Debug, Clone)]

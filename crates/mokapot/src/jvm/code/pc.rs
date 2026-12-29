@@ -19,35 +19,11 @@ use std::ops::Add;
 #[cfg_attr(test, derive(proptest_derive::Arbitrary))]
 pub struct ProgramCounter(u16);
 
-impl ProgramCounter {
-    /// Creates a new program counter based on the given value with a given offset.
-    /// # Errors
-    /// - [`InvalidOffset`] If the resulting value is too large to fit into a [`ProgramCounter`].
-    #[deprecated(since = "0.13.0", note = "Use the `+` operator instead.")]
-    pub fn offset(self, offset: i32) -> Result<Self, InvalidOffset> {
-        self + offset
-    }
-
-    /// Creates a new program counter based on the given value with a given offset (in [`i16`]).
-    /// # Errors
-    /// - [`InvalidOffset`] If the resulting value is too large to fit into a [`ProgramCounter`].
-    #[deprecated(since = "0.13.0", note = "Use the `+` operator instead.")]
-    pub fn offset_i16(self, offset: i16) -> Result<Self, InvalidOffset> {
-        self + offset
-    }
-}
-
 impl Add<i16> for ProgramCounter {
     type Output = Result<Self, InvalidOffset>;
 
     fn add(self, rhs: i16) -> Self::Output {
-        let self_i32 = i32::from(self.0);
-        let offset_i32 = i32::from(rhs);
-        self_i32
-            .checked_add(offset_i32)
-            .and_then(|it| u16::try_from(it).ok())
-            .map(Self)
-            .ok_or(InvalidOffset)
+        self + i32::from(rhs)
     }
 }
 
@@ -55,8 +31,7 @@ impl Add<i32> for ProgramCounter {
     type Output = Result<Self, InvalidOffset>;
 
     fn add(self, rhs: i32) -> Self::Output {
-        let self_i32 = i32::from(self.0);
-        self_i32
+        i32::from(self.0)
             .checked_add(rhs)
             .and_then(|it| u16::try_from(it).ok())
             .map(Self)
@@ -68,13 +43,7 @@ impl Add<u16> for ProgramCounter {
     type Output = Result<Self, InvalidOffset>;
 
     fn add(self, rhs: u16) -> Self::Output {
-        let self_u32 = u32::from(self.0);
-        let offeset_u32 = u32::from(rhs);
-        self_u32
-            .checked_add(offeset_u32)
-            .and_then(|it| u16::try_from(it).ok())
-            .map(Self)
-            .ok_or(InvalidOffset)
+        self + i32::from(rhs)
     }
 }
 

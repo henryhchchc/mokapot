@@ -5,7 +5,7 @@ use std::{fmt, iter::FusedIterator};
 use crate::{
     intrinsics::see_jvm_spec,
     jvm::{
-        Class, ConstantVal, JavaStr, JavaString,
+        Class, ConstantVal, JavaStr,
         annotation::{
             AnnotationData, Annotations, AnnotationsData, TypeAnnotationData, TypeAnnotations,
         },
@@ -16,9 +16,6 @@ use crate::{
     },
     types::field_type::FieldType,
 };
-
-/// A generic type signature for a field, a formal parameter, a local variable, or a record component.
-pub type Signature = JavaString;
 
 #[derive(Debug, Clone)]
 pub(crate) struct FieldData {
