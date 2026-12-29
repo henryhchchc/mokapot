@@ -6,7 +6,7 @@ This repository is a Cargo workspace with the main crate in `crates/mokapot`.
 Core library code lives under `crates/mokapot/src`, organized by domain: `jvm/` for class-file parsing and models, `ir/` for Moka IR and analysis backends, `analysis/` for higher-level analyses, and `types/` for descriptors and names.
 Integration tests live in `crates/mokapot/tests`, while unit tests sit alongside source files in test modules or `tests.rs` files.
 Java fixtures used by Rust tests are stored in `crates/mokapot/test_data`.
-The JDK parsing benchmark lives in `crates/mokapot/benches`; the parser fuzzing package lives in `crates/mokapot/fuzz`.
+The JDK benchmarks live in `crates/mokapot/benches`.
 
 ## Build, Test, and Development Commands
 
